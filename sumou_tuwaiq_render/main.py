@@ -4,6 +4,7 @@ import json
 import os
 import random
 import secrets
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -45,6 +46,8 @@ def default_state() -> dict:
         "uptime_seconds": 0,
         "verdicts": [],
         "positions": [],
+        "ibkr_queue": [],
+        "ibkr_bridge": {"connected": False, "last_seen": None, "account": "", "mode": "PAPER"},
         "logs": [
             {"ts": "INIT", "color": "#00ff88", "text": "[BACKEND] SUMOU TUWAIQ AUTO-TRADE READY · CLEAN SLATE ($0.00 P&L)"},
             {"ts": "INIT", "color": "#f5b041", "text": "[WEBHOOK] LISTENING AT /webhook/smuboom · MULTI-TIMEFRAME ISOLATION ACTIVE"},
@@ -508,6 +511,23 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             "#00d8ff",
             f"[|SMU|BOOM| WEBHOOK] BUY {pos_key} ({company}) @ ${payload.price:.2f} | {shares} SH | SIZE ${fmt_money(allocated)}",
         )
+        cmd = {
+            "id": str(uuid.uuid4())[:12],
+            "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
+            "action": "BUY",
+            "ticker": pos_key,
+            "symbol": symbol,
+            "timeframe": tf_label,
+            "shares": shares,
+            "price": round(payload.price, 2),
+            "sl": sl,
+            "tp1": tp1,
+            "tp2": tp2,
+            "tp3": tp3,
+            "outside_rth": True,
+        }
+        state.setdefault("ibkr_queue", []).append(cmd)
+        state["ibkr_queue"] = state["ibkr_queue"][-100:]
         save_state(state)
         return {
             "status": "opened",
@@ -519,6 +539,20 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         }
 
     res = close_position_by_ticker(pos_key, payload.price, action, symbol_fallback=symbol)
+    cmd = {
+        "id": str(uuid.uuid4())[:12],
+        "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
+        "action": action,
+        "ticker": pos_key,
+        "symbol": symbol,
+        "timeframe": tf_label,
+        "qty": payload.qty or "",
+        "target_num": payload.target_num,
+        "price": round(payload.price, 2),
+        "outside_rth": True,
+    }
+    state.setdefault("ibkr_queue", []).append(cmd)
+    state["ibkr_queue"] = state["ibkr_queue"][-100:]
     save_state(state)
     return {"status": "processed", "ticker": pos_key, **res}
 
@@ -594,6 +628,64 @@ def simulate_signal(request: Request):
 
     save_state(state)
     return get_state(request)
+
+
+
+class IbkrAckPayload(BaseModel):
+    command_id: str
+    status: str = "submitted"
+    order_id: Optional[int] = None
+    filled_qty: Optional[float] = None
+    avg_price: Optional[float] = None
+    message: str = ""
+    account: str = ""
+    mode: str = "PAPER"
+
+
+def verify_bridge_auth(request: Request, secret: Optional[str] = None) -> None:
+    if WEBHOOK_SECRET:
+        provided = secret or request.headers.get("X-Webhook-Secret", "")
+        if provided and secrets.compare_digest(provided, WEBHOOK_SECRET):
+            return
+        require_auth(request)
+
+
+@app.get("/api/ibkr/pending")
+def get_ibkr_pending(request: Request, secret: Optional[str] = None, account: str = "", mode: str = "PAPER"):
+    verify_bridge_auth(request, secret)
+    now_str = datetime.now(NY_TZ).strftime("%Y-%m-%d %H:%M:%S ET")
+    bridge = state.setdefault("ibkr_bridge", {})
+    bridge["connected"] = True
+    bridge["last_seen"] = now_str
+    if account:
+        bridge["account"] = account
+    if mode:
+        bridge["mode"] = mode
+    return {"commands": list(state.get("ibkr_queue", [])), "bridge": bridge}
+
+
+@app.post("/api/ibkr/ack")
+def ack_ibkr_command(payload: IbkrAckPayload, request: Request, secret: Optional[str] = None):
+    verify_bridge_auth(request, secret)
+    queue = state.setdefault("ibkr_queue", [])
+    cmd = next((c for c in queue if c.get("id") == payload.command_id), None)
+    state["ibkr_queue"] = [c for c in queue if c.get("id") != payload.command_id]
+    if payload.account:
+        state.setdefault("ibkr_bridge", {})["account"] = payload.account
+    if payload.mode:
+        state.setdefault("ibkr_bridge", {})["mode"] = payload.mode
+
+    sym = cmd.get("ticker", "ORDER") if cmd else payload.command_id
+    act = cmd.get("action", "IBKR") if cmd else "IBKR"
+    if payload.status == "error":
+        add_log("#ff3b5c", f"[IBKR ERROR] {act} {sym}: {payload.message}")
+    else:
+        oid = f"#{payload.order_id}" if payload.order_id else ""
+        qty_txt = f"{payload.filled_qty} SH" if payload.filled_qty else ""
+        px_txt = f"@ ${payload.avg_price:.2f}" if payload.avg_price else ""
+        add_log("#00ff88", f"[IBKR {payload.mode}] {act} {sym} {qty_txt} {px_txt} {oid} ({payload.status.upper()})".strip())
+    save_state(state)
+    return {"ok": True, "remaining": len(state["ibkr_queue"])}
 
 
 if STATIC_DIR.exists():
