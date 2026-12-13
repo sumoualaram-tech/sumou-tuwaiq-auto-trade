@@ -1,12 +1,15 @@
+import hashlib
+import hmac
 import json
 import os
 import random
+import secrets
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,16 +19,14 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 STATE_FILE = BASE_DIR / "state.json"
 NY_TZ = ZoneInfo("America/New_York")
+
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
-
-app = FastAPI(title="SUMOU TUWAIQ AUTO TRADE // SMU|BOOM ENGINE")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+DASHBOARD_USER = os.getenv("DASHBOARD_USER", "admin").strip() or "admin"
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
+SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or hashlib.sha256(
+    (DASHBOARD_PASSWORD or "sumou_tuwaiq_local_key").encode("utf-8")
+).hexdigest()
+SESSION_COOKIE_NAME = "sumou_auth"
 
 
 def default_state() -> dict:
@@ -33,33 +34,20 @@ def default_state() -> dict:
         "is_running": True,
         "market_test_override": False,
         "starting_capital": 50000.0,
-        "total_net_profit": 18420.50,
-        "total_orders": 418,
-        "win_count": 331,
-        "size_pct": None,
+        "total_net_profit": 0.0,
+        "total_orders": 0,
+        "win_count": 0,
+        "max_positions": 10,
+        "size_pct": 10.0,
         "fixed_amount": None,
+        "shares_per_trade": None,
         "username": "",
-        "uptime_seconds": (18 * 86400) + (14 * 3600) + (32 * 60) + 19,
-        "verdicts": [
-            {"company": "NVIDIA Corp.", "ticker": "NVDA", "type": "TP", "entry": "134.20", "exit": "140.80", "pnlDollar": "+$2,460.00", "profitPct": "+4.92%", "isWin": True, "color": "#00ff88"},
-            {"company": "Tesla Inc.", "ticker": "TSLA", "type": "TP", "entry": "248.50", "exit": "256.90", "pnlDollar": "+$1,690.00", "profitPct": "+3.38%", "isWin": True, "color": "#00d8ff"},
-            {"company": "Super Micro Comp.", "ticker": "SMCI", "type": "TP", "entry": "44.10", "exit": "47.90", "pnlDollar": "+$3,120.00", "profitPct": "+8.62%", "isWin": True, "color": "#f5b041"},
-            {"company": "Apple Inc.", "ticker": "AAPL", "type": "TP", "entry": "229.15", "exit": "234.50", "pnlDollar": "+$1,165.00", "profitPct": "+2.33%", "isWin": True, "color": "#00ff88"},
-            {"company": "Palantir Tech.", "ticker": "PLTR", "type": "TP", "entry": "63.80", "exit": "66.45", "pnlDollar": "+$1,380.00", "profitPct": "+4.15%", "isWin": True, "color": "#f5b041"},
-            {"company": "Meta Platforms", "ticker": "META", "type": "TP", "entry": "582.00", "exit": "598.40", "pnlDollar": "+$1,940.00", "profitPct": "+2.82%", "isWin": True, "color": "#00ff88"},
-            {"company": "Adv. Micro Devices", "ticker": "AMD", "type": "SL", "entry": "142.30", "exit": "140.70", "pnlDollar": "-$560.00", "profitPct": "-1.12%", "isWin": False, "color": "#ff3b5c"},
-        ],
-        "positions": [
-            {"company": "NVIDIA Corp.", "ticker": "NVDA", "entry": 134.20, "tp1": 138.00, "tp2": 141.50, "tp3": 145.00, "sl": 131.50, "allocated": 5000.0, "targets": [True, True, False], "openDollar": "+$246.00", "profitPct": "+4.92%", "isWin": True, "color": "#00ff88"},
-            {"company": "Tesla Inc.", "ticker": "TSLA", "entry": 248.50, "tp1": 254.00, "tp2": 260.00, "tp3": 266.00, "sl": 243.00, "allocated": 5000.0, "targets": [True, False, False], "openDollar": "+$169.00", "profitPct": "+3.38%", "isWin": True, "color": "#00d8ff"},
-            {"company": "Palantir Tech.", "ticker": "PLTR", "entry": 63.80, "tp1": 65.50, "tp2": 67.50, "tp3": 70.00, "sl": 62.10, "allocated": 5000.0, "targets": [True, True, False], "openDollar": "+$207.50", "profitPct": "+4.15%", "isWin": True, "color": "#f5b041"},
-            {"company": "Coinbase Global", "ticker": "COIN", "entry": 280.00, "tp1": 289.00, "tp2": 298.00, "tp3": 308.00, "sl": 274.00, "allocated": 5000.0, "targets": [True, False, False], "openDollar": "+$187.00", "profitPct": "+3.74%", "isWin": True, "color": "#00ff88"},
-            {"company": "Microsoft Corp.", "ticker": "MSFT", "entry": 425.00, "tp1": 432.00, "tp2": 440.00, "tp3": 448.00, "sl": 419.00, "allocated": 5000.0, "targets": [False, False, False], "openDollar": "+$64.00", "profitPct": "+1.28%", "isWin": True, "color": "#00d8ff"},
-            {"company": "Amazon.com Inc.", "ticker": "AMZN", "entry": 205.00, "tp1": 210.00, "tp2": 215.00, "tp3": 220.00, "sl": 201.00, "allocated": 5000.0, "targets": [True, False, False], "openDollar": "+$107.00", "profitPct": "+2.14%", "isWin": True, "color": "#f5b041"},
-        ],
+        "uptime_seconds": 0,
+        "verdicts": [],
+        "positions": [],
         "logs": [
-            {"ts": "INIT", "color": "#00ff88", "text": "[BACKEND] SUMOU TUWAIQ FASTAPI ENGINE ONLINE · US 23H SCHEDULE ACTIVE"},
-            {"ts": "INIT", "color": "#f5b041", "text": "[WEBHOOK] READY AT /webhook/smuboom · CAPITAL RECYCLING ENABLED"},
+            {"ts": "INIT", "color": "#00ff88", "text": "[BACKEND] SUMOU TUWAIQ AUTO-TRADE READY · CLEAN SLATE ($0.00 P&L)"},
+            {"ts": "INIT", "color": "#f5b041", "text": "[WEBHOOK] LISTENING AT /webhook/smuboom · MULTI-TIMEFRAME ISOLATION ACTIVE"},
         ],
     }
 
@@ -68,7 +56,10 @@ def load_state() -> dict:
     if STATE_FILE.exists():
         try:
             with open(STATE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+                base = default_state()
+                base.update(data)
+                return base
         except Exception:
             pass
     st = default_state()
@@ -86,6 +77,15 @@ def save_state(st: dict) -> None:
 
 state = load_state()
 
+app = FastAPI(title="SUMOU TUWAIQ AUTO TRADE // SMU|BOOM ENGINE")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 def fmt_money(val: float) -> str:
     return f"{val:,.2f}"
@@ -94,7 +94,30 @@ def fmt_money(val: float) -> str:
 def add_log(color: str, text: str) -> None:
     ts = datetime.now(NY_TZ).strftime("%H:%M:%S")
     state["logs"].append({"ts": ts, "color": color, "text": text})
-    state["logs"] = state["logs"][-60:]
+    state["logs"] = state["logs"][-80:]
+
+
+def make_session_token(username: str) -> str:
+    sig = hmac.new(SESSION_SECRET.encode("utf-8"), username.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{username}:{sig}"
+
+
+def verify_session_token(token: Optional[str]) -> bool:
+    if not DASHBOARD_PASSWORD:
+        return True
+    if not token or ":" not in token:
+        return False
+    user, sig = token.split(":", 1)
+    expected = hmac.new(SESSION_SECRET.encode("utf-8"), user.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected) and hmac.compare_digest(user, DASHBOARD_USER)
+
+
+def require_auth(request: Request) -> None:
+    if not DASHBOARD_PASSWORD:
+        return
+    token = request.cookies.get(SESSION_COOKIE_NAME) or request.headers.get("X-Auth-Token")
+    if not verify_session_token(token):
+        raise HTTPException(status_code=401, detail="Authentication required")
 
 
 def get_market_status(st: dict) -> dict:
@@ -133,16 +156,33 @@ def get_capital_summary(st: dict) -> dict:
     }
 
 
-def compute_trade_size(st: dict) -> float:
+def compute_trade_allocation(st: dict, price: float) -> tuple[float, float]:
+    """Returns (allocated_dollars, shares_count). Priority: shares_per_trade > fixed_amount > size_pct > 10%."""
     cap_info = get_capital_summary(st)
     current_cap = cap_info["current_capital"]
+    shares_cfg = st.get("shares_per_trade")
     fixed_amt = st.get("fixed_amount")
     size_pct = st.get("size_pct")
+
+    if shares_cfg is not None and float(shares_cfg) > 0 and price > 0:
+        shares = float(shares_cfg)
+        return round(shares * price, 2), round(shares, 4)
     if fixed_amt is not None and float(fixed_amt) > 0:
-        return float(fixed_amt)
+        dollars = float(fixed_amt)
+        shares = round(dollars / price, 4) if price > 0 else 0.0
+        return round(dollars, 2), shares
     if size_pct is not None and float(size_pct) > 0:
-        return (current_cap * float(size_pct)) / 100.0
-    return current_cap * 0.10
+        dollars = (current_cap * float(size_pct)) / 100.0
+        shares = round(dollars / price, 4) if price > 0 else 0.0
+        return round(dollars, 2), shares
+    dollars = current_cap * 0.10
+    shares = round(dollars / price, 4) if price > 0 else 0.0
+    return round(dollars, 2), shares
+
+
+class LoginPayload(BaseModel):
+    username: str = ""
+    password: str = ""
 
 
 class TogglePayload(BaseModel):
@@ -152,8 +192,10 @@ class TogglePayload(BaseModel):
 
 class ConfigPayload(BaseModel):
     starting_capital: Optional[float] = None
+    max_positions: Optional[int] = None
     size_pct: Optional[float] = None
     fixed_amount: Optional[float] = None
+    shares_per_trade: Optional[float] = None
 
 
 class CredentialsPayload(BaseModel):
@@ -162,8 +204,9 @@ class CredentialsPayload(BaseModel):
 
 
 class WebhookPayload(BaseModel):
-    action: str = "BUY"  # BUY, TP1, TP2, TP3, SL, TRAILING_STOP, CLOSE
+    action: str = "BUY"  # BUY, TP1..TP8, SL, TRAILING_STOP, CLOSE
     ticker: str
+    timeframe: Optional[str] = None
     company: Optional[str] = None
     price: float
     tp1: Optional[float] = None
@@ -171,7 +214,29 @@ class WebhookPayload(BaseModel):
     tp3: Optional[float] = None
     sl: Optional[float] = None
     trailing_stop: Optional[float] = None
+    qty: Optional[str] = None
+    target_num: Optional[int] = None
+    net_pnl_pct: Optional[float] = None
     secret: Optional[str] = None
+
+
+def normalize_tf_label(raw_tf: Optional[str]) -> str:
+    tf = (raw_tf or "").strip()
+    if not tf:
+        return ""
+    mapping = {"15": "15m", "60": "1h", "240": "4h", "D": "1D", "W": "1W", "M": "1M"}
+    if tf in mapping:
+        return mapping[tf]
+    if tf.isdigit():
+        mins = int(tf)
+        if mins >= 60 and mins % 60 == 0:
+            return f"{mins // 60}h"
+        return f"{mins}m"
+    return tf
+
+
+def format_pos_key(symbol: str, tf_label: str) -> str:
+    return f"{symbol} [{tf_label}]" if tf_label else symbol
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -182,19 +247,58 @@ def serve_home():
     return FileResponse(index_path)
 
 
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    token = request.cookies.get(SESSION_COOKIE_NAME) or request.headers.get("X-Auth-Token")
+    return {
+        "auth_required": bool(DASHBOARD_PASSWORD),
+        "authenticated": verify_session_token(token),
+        "webhook_secret_enabled": bool(WEBHOOK_SECRET),
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: LoginPayload, response: Response):
+    if not DASHBOARD_PASSWORD:
+        return {"authenticated": True, "auth_required": False}
+    user_ok = secrets.compare_digest(payload.username.strip(), DASHBOARD_USER)
+    pass_ok = secrets.compare_digest(payload.password, DASHBOARD_PASSWORD)
+    if not (user_ok and pass_ok):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    token = make_session_token(DASHBOARD_USER)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=7 * 86400,
+    )
+    return {"authenticated": True, "auth_required": True, "username": DASHBOARD_USER}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    return {"authenticated": False}
+
+
 @app.get("/api/state")
-def get_state():
+def get_state(request: Request):
+    require_auth(request)
     market = get_market_status(state)
     caps = get_capital_summary(state)
     return {
         **state,
         "market": market,
+        "auth_required": bool(DASHBOARD_PASSWORD),
+        "webhook_secret_enabled": bool(WEBHOOK_SECRET),
         **caps,
     }
 
 
 @app.post("/api/toggle")
-def toggle_engine(payload: TogglePayload):
+def toggle_engine(payload: TogglePayload, request: Request):
+    require_auth(request)
     if payload.is_running is not None:
         state["is_running"] = payload.is_running
         add_log(
@@ -210,39 +314,86 @@ def toggle_engine(payload: TogglePayload):
             f"[SCHEDULE] TEST OVERRIDE {'ENABLED' if state['market_test_override'] else 'DISABLED'}",
         )
     save_state(state)
-    return get_state()
+    return get_state(request)
 
 
 @app.post("/api/config")
-def update_config(payload: ConfigPayload):
+def update_config(payload: ConfigPayload, request: Request):
+    require_auth(request)
     if payload.starting_capital is not None and payload.starting_capital >= 100:
         state["starting_capital"] = float(payload.starting_capital)
-        caps = get_capital_summary(state)
-        add_log(
-            "#f5b041",
-            f"[CAPITAL UPDATED] STARTING CAPITAL SET TO ${fmt_money(state['starting_capital'])} | CUMULATIVE EQUITY: ${fmt_money(caps['current_capital'])}",
-        )
+    if "max_positions" in payload.model_fields_set:
+        mp = int(payload.max_positions) if payload.max_positions is not None else 0
+        state["max_positions"] = max(0, mp)
     if "size_pct" in payload.model_fields_set:
-        state["size_pct"] = payload.size_pct if (payload.size_pct and payload.size_pct > 0) else None
+        state["size_pct"] = float(payload.size_pct) if (payload.size_pct and payload.size_pct > 0) else None
     if "fixed_amount" in payload.model_fields_set:
-        state["fixed_amount"] = payload.fixed_amount if (payload.fixed_amount and payload.fixed_amount > 0) else None
+        state["fixed_amount"] = float(payload.fixed_amount) if (payload.fixed_amount and payload.fixed_amount > 0) else None
+    if "shares_per_trade" in payload.model_fields_set:
+        state["shares_per_trade"] = float(payload.shares_per_trade) if (payload.shares_per_trade and payload.shares_per_trade > 0) else None
+
+    caps = get_capital_summary(state)
+    add_log(
+        "#f5b041",
+        f"[CONFIG UPDATED] CAP ${fmt_money(state['starting_capital'])} | MAX TRADES: {state['max_positions'] or 'UNLIMITED'} | "
+        f"SIZE: {state['shares_per_trade'] or state['fixed_amount'] or state['size_pct'] or 10} "
+        f"{'SHARES' if state['shares_per_trade'] else '$' if state['fixed_amount'] else '%'} | EQUITY ${fmt_money(caps['current_capital'])}",
+    )
     save_state(state)
-    return get_state()
+    return get_state(request)
+
+
+@app.post("/api/reset")
+def reset_stats(request: Request):
+    require_auth(request)
+    keep_running = state.get("is_running", True)
+    keep_override = state.get("market_test_override", False)
+    keep_cap = state.get("starting_capital", 50000.0)
+    keep_max = state.get("max_positions", 10)
+    keep_pct = state.get("size_pct", 10.0)
+    keep_fixed = state.get("fixed_amount", None)
+    keep_shares = state.get("shares_per_trade", None)
+
+    fresh = default_state()
+    fresh["is_running"] = keep_running
+    fresh["market_test_override"] = keep_override
+    fresh["starting_capital"] = keep_cap
+    fresh["max_positions"] = keep_max
+    fresh["size_pct"] = keep_pct
+    fresh["fixed_amount"] = keep_fixed
+    fresh["shares_per_trade"] = keep_shares
+    state.clear()
+    state.update(fresh)
+    add_log("#00d8ff", "[RESET] ALL PREVIOUS PROFITS & TRADES CLEARED — CLEAN SLATE READY")
+    save_state(state)
+    return get_state(request)
 
 
 @app.post("/api/credentials")
-def set_credentials(payload: CredentialsPayload):
+def save_credentials(payload: CredentialsPayload, request: Request):
+    require_auth(request)
     user = payload.username.strip()
     if not user or not payload.password:
-        raise HTTPException(status_code=400, detail="Username and password are required")
+        raise HTTPException(status_code=400, detail="Username and password required")
     state["username"] = user
-    add_log("#00ff88", f'[AUTH] ACCOUNT CREDENTIALS LINKED FOR USER "{user}"')
+    add_log("#00ff88", f"[AUTH] IBKR ACCOUNT CREDENTIALS LINKED FOR USER '{user}'")
     save_state(state)
     return {"status": "ok", "username": user}
 
 
-def close_position_by_ticker(ticker: str, exit_price: float, reason: str, is_win_override: Optional[bool] = None) -> dict:
+def close_position_by_ticker(
+    ticker: str,
+    exit_price: float,
+    reason: str,
+    is_win_override: Optional[bool] = None,
+    symbol_fallback: Optional[str] = None,
+) -> dict:
     idx = next((i for i, p in enumerate(state["positions"]) if p["ticker"].upper() == ticker.upper()), None)
+    if idx is None and symbol_fallback and ticker == symbol_fallback:
+        idx = next(
+            (i for i, p in enumerate(state["positions"]) if p.get("symbol", p["ticker"]).upper() == symbol_fallback.upper()),
+            None,
+        )
     if idx is None:
         return {"closed": False, "message": f"No open position for {ticker}"}
 
@@ -289,7 +440,7 @@ def close_position_by_ticker(ticker: str, exit_price: float, reason: str, is_win
 
 @app.post("/webhook/smuboom")
 async def receive_smuboom_webhook(payload: WebhookPayload):
-    if WEBHOOK_SECRET and payload.secret != WEBHOOK_SECRET:
+    if WEBHOOK_SECRET and not secrets.compare_digest(payload.secret or "", WEBHOOK_SECRET):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
     market = get_market_status(state)
@@ -304,17 +455,28 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         return {"status": "standby", "reason": "market_closed"}
 
     action = payload.action.upper().strip()
-    ticker = payload.ticker.upper().strip()
-    company = payload.company or ticker
+    symbol = payload.ticker.upper().strip()
+    tf_label = normalize_tf_label(payload.timeframe)
+    pos_key = format_pos_key(symbol, tf_label)
+    company = payload.company or symbol
 
     if action == "BUY":
+        max_pos = int(state.get("max_positions") or 0)
+        if max_pos > 0 and len(state["positions"]) >= max_pos:
+            add_log("#ff3b5c", f"[MAX TRADES REACHED] {pos_key} SKIPPED ({len(state['positions'])}/{max_pos} OPEN)")
+            save_state(state)
+            return {"status": "skipped", "reason": "max_positions_reached", "max_positions": max_pos}
+
         caps = get_capital_summary(state)
-        desired = compute_trade_size(state)
+        desired, shares = compute_trade_allocation(state, payload.price)
         allocated = min(desired, caps["available_capital"])
         if allocated < 10:
-            add_log("#ff3b5c", f"[INSUFFICIENT FUNDS] {ticker} SKIPPED — AVAILABLE ${fmt_money(caps['available_capital'])}")
+            add_log("#ff3b5c", f"[INSUFFICIENT FUNDS] {pos_key} SKIPPED — AVAILABLE ${fmt_money(caps['available_capital'])}")
             save_state(state)
             return {"status": "skipped", "reason": "insufficient_recycled_capital"}
+
+        if payload.price > 0 and allocated < desired:
+            shares = round(allocated / payload.price, 4)
 
         tp1 = payload.tp1 or round(payload.price * 1.025, 2)
         tp2 = payload.tp2 or round(payload.price * 1.055, 2)
@@ -325,12 +487,15 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             0,
             {
                 "company": company,
-                "ticker": ticker,
+                "ticker": pos_key,
+                "symbol": symbol,
+                "timeframe": tf_label,
                 "entry": round(payload.price, 2),
                 "tp1": tp1,
                 "tp2": tp2,
                 "tp3": tp3,
                 "sl": sl,
+                "shares": shares,
                 "allocated": round(allocated, 2),
                 "targets": [False, False, False],
                 "openDollar": "+$0.00",
@@ -341,82 +506,94 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         )
         add_log(
             "#00d8ff",
-            f"[|SMU|BOOM| WEBHOOK] BUY {ticker} ({company}) @ ${payload.price:.2f} | TP1 ${tp1:.2f} / TP2 ${tp2:.2f} / SL ${sl:.2f} | SIZE ${fmt_money(allocated)}",
+            f"[|SMU|BOOM| WEBHOOK] BUY {pos_key} ({company}) @ ${payload.price:.2f} | {shares} SH | SIZE ${fmt_money(allocated)}",
         )
         save_state(state)
-        return {"status": "opened", "ticker": ticker, "allocated": allocated}
+        return {
+            "status": "opened",
+            "ticker": pos_key,
+            "symbol": symbol,
+            "timeframe": tf_label,
+            "shares": shares,
+            "allocated": allocated,
+        }
 
-    # Handle TP / SL / TRAILING_STOP / CLOSE
-    res = close_position_by_ticker(ticker, payload.price, action)
+    res = close_position_by_ticker(pos_key, payload.price, action, symbol_fallback=symbol)
     save_state(state)
-    return {"status": "processed", **res}
+    return {"status": "processed", "ticker": pos_key, **res}
 
 
 @app.post("/api/simulate")
-def simulate_signal():
+def simulate_signal(request: Request):
+    require_auth(request)
     market = get_market_status(state)
     if not state["is_running"]:
         add_log("#ff3b5c", "[BLOCKED] AUTO-TRADE IS OFF — NO NEW TRADES OR PROFIT UPDATES PERMITTED")
         save_state(state)
-        return get_state()
+        return get_state(request)
 
     if not market["is_open"]:
-        add_log("#f5b041", "[STANDBY] US 23H MARKET CLOSED — NO TRADES OR PROFIT INCREASES DURING CLOSURE")
+        add_log("#f5b041", "[STANDBY] US 23H MARKET CLOSED — NO TRADES OR PROFIT UPDATES DURING CLOSURE")
         save_state(state)
-        return get_state()
+        return get_state(request)
 
-    pool = [
-        ("NVDA", "NVIDIA Corp.", 136.40),
-        ("TSLA", "Tesla Inc.", 254.20),
-        ("AAPL", "Apple Inc.", 232.80),
-        ("SMCI", "Super Micro Comp.", 46.50),
-        ("PLTR", "Palantir Tech.", 65.10),
-        ("META", "Meta Platforms", 591.00),
-        ("COIN", "Coinbase Global", 288.40),
-        ("MSFT", "Microsoft Corp.", 428.90),
+    universe = [
+        ("Super Micro Comp.", "SMCI", 46.80, "#f5b041"),
+        ("Advanced Micro Dev.", "AMD", 143.50, "#00ff88"),
+        ("Arm Holdings", "ARM", 138.20, "#00d8ff"),
+        ("Broadcom Inc.", "AVGO", 182.40, "#00ff88"),
+        ("IonQ Inc.", "IONQ", 34.25, "#f5b041"),
+        ("CrowdStrike", "CRWD", 352.10, "#00d8ff"),
     ]
-
-    if state["positions"]:
-        pos = random.choice(state["positions"])
-        pct_move = random.uniform(1.5, 5.2)
-        exit_price = round(float(pos["entry"]) * (1 + pct_move / 100.0), 2)
-        close_position_by_ticker(pos["ticker"], exit_price, "TRAILING TP", is_win_override=True)
-
+    tf_choice = random.choice(["15m", "1h", "4h"])
+    company, symbol, entry, clr = random.choice(universe)
+    pos_key = format_pos_key(symbol, tf_choice)
+    max_pos = int(state.get("max_positions") or 0)
     caps = get_capital_summary(state)
-    desired = compute_trade_size(state)
-    allocated = min(desired, caps["available_capital"])
-    if allocated >= 10:
-        ticker, company, base_p = random.choice(pool)
-        entry = round(base_p * random.uniform(0.99, 1.01), 2)
-        tp1 = round(entry * 1.025, 2)
-        tp2 = round(entry * 1.055, 2)
-        tp3 = round(entry * 1.085, 2)
+    desired, shares = compute_trade_allocation(state, entry)
+
+    can_open = (max_pos == 0 or len(state["positions"]) < max_pos) and caps["available_capital"] >= min(desired, 100)
+    if (len(state["positions"]) == 0 or random.random() > 0.45) and can_open:
+        allocated = min(desired, caps["available_capital"])
+        if entry > 0 and allocated < desired:
+            shares = round(allocated / entry, 4)
+        tp1 = round(entry * 1.03, 2)
+        tp2 = round(entry * 1.06, 2)
+        tp3 = round(entry * 1.09, 2)
         sl = round(entry * 0.985, 2)
         state["positions"].insert(
             0,
             {
                 "company": company,
-                "ticker": ticker,
+                "ticker": pos_key,
+                "symbol": symbol,
+                "timeframe": tf_choice,
                 "entry": entry,
                 "tp1": tp1,
                 "tp2": tp2,
                 "tp3": tp3,
                 "sl": sl,
+                "shares": shares,
                 "allocated": round(allocated, 2),
                 "targets": [False, False, False],
                 "openDollar": "+$0.00",
                 "profitPct": "+0.00%",
                 "isWin": True,
-                "color": "#00d8ff",
+                "color": clr,
             },
         )
-        add_log(
-            "#00d8ff",
-            f"[MANUAL SMU|BOOM] BUY {ticker} @ ${entry:.2f} | TP1 ${tp1:.2f} / TP2 ${tp2:.2f} / SL ${sl:.2f} | SIZE ${fmt_money(allocated)}",
-        )
+        add_log("#00d8ff", f"[SIMULATION] BUY {pos_key} @ ${entry:.2f} | {shares} SH | SIZE ${fmt_money(allocated)}")
+    elif state["positions"]:
+        target_pos = random.choice(state["positions"])
+        is_win = random.random() > 0.22
+        mult = random.uniform(1.02, 1.07) if is_win else random.uniform(0.975, 0.992)
+        exit_p = round(float(target_pos["entry"]) * mult, 2)
+        close_position_by_ticker(target_pos["ticker"], exit_p, "TP1" if is_win else "SL", is_win_override=is_win)
+    else:
+        add_log("#ff3b5c", f"[SIMULATION SKIPPED] MAX TRADES ({max_pos}) OR INSUFFICIENT CAPITAL")
 
     save_state(state)
-    return get_state()
+    return get_state(request)
 
 
 if STATIC_DIR.exists():
