@@ -280,29 +280,40 @@
 
   <!-- ==================== 2B. CAPITAL, SIZING & ACCOUNT CREDENTIALS CONTROL STRIP ==================== -->
   <section class="w-full bg-[#090d13] border-b border-[#17222d] px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[9px] z-20 shrink-0">
-    <!-- Left: Starting Capital, Position Size %, Fixed Trade Amount $ -->
+    <!-- Left: Starting Capital, Max Trades, Position Size %, Fixed $, Shares / Trade -->
     <div class="flex flex-wrap items-center gap-2">
       <div class="flex items-center gap-1">
-        <label for="input-starting-capital" class="text-[#6c8294] text-[8px] uppercase tracking-wider">STARTING CAPITAL ($):</label>
-        <input id="input-starting-capital" type="number" min="100" step="100" value="50000" class="term-input w-[84px] text-[#00ff88] font-bold" />
+        <label for="input-starting-capital" class="text-[#6c8294] text-[8px] uppercase tracking-wider">CAPITAL ($):</label>
+        <input id="input-starting-capital" type="number" min="100" step="100" value="50000" class="term-input w-[78px] text-[#00ff88] font-bold" />
         <button id="apply-capital-btn" type="button" class="px-1.5 py-0.5 rounded-[2px] bg-[#00ff88]/15 hover:bg-[#00ff88]/25 border border-[#00ff88]/50 text-[#00ff88] text-[8px] font-bold cursor-pointer">APPLY</button>
+        <button id="reset-stats-btn" type="button" title="Clear all profits &amp; trades" class="px-1.5 py-0.5 rounded-[2px] bg-[#ff3b5c]/15 hover:bg-[#ff3b5c]/25 border border-[#ff3b5c]/50 text-[#ff3b5c] text-[8px] font-bold cursor-pointer">RESET</button>
       </div>
 
       <div class="h-3 w-[1px] bg-[#17222d] hidden sm:block"></div>
 
       <div class="flex items-center gap-1">
-        <label for="input-size-pct" class="text-[#6c8294] text-[8px] uppercase tracking-wider">TRADE % OF PORTFOLIO:</label>
-        <input id="input-size-pct" type="number" min="0.1" max="100" step="0.5" value="" placeholder="%" class="term-input w-[58px]" />
+        <label for="input-max-positions" class="text-[#6c8294] text-[8px] uppercase tracking-wider">MAX TRADES:</label>
+        <input id="input-max-positions" type="number" min="0" step="1" value="10" title="0 = Unlimited" class="term-input w-[48px] text-[#f5b041] font-bold" />
       </div>
 
       <div class="flex items-center gap-1">
-        <label for="input-fixed-amount" class="text-[#6c8294] text-[8px] uppercase tracking-wider">TRADE AMOUNT ($):</label>
-        <input id="input-fixed-amount" type="number" min="10" step="50" value="" placeholder="$ Amount" class="term-input w-[78px]" />
+        <label for="input-size-pct" class="text-[#6c8294] text-[8px] uppercase tracking-wider">SIZE %:</label>
+        <input id="input-size-pct" type="number" min="0" max="100" step="0.5" value="10" placeholder="%" class="term-input w-[50px]" />
+      </div>
+
+      <div class="flex items-center gap-1">
+        <label for="input-fixed-amount" class="text-[#6c8294] text-[8px] uppercase tracking-wider">AMOUNT ($):</label>
+        <input id="input-fixed-amount" type="number" min="0" step="50" value="" placeholder="$" class="term-input w-[64px]" />
+      </div>
+
+      <div class="flex items-center gap-1">
+        <label for="input-shares-per-trade" class="text-[#6c8294] text-[8px] uppercase tracking-wider">SHARES:</label>
+        <input id="input-shares-per-trade" type="number" min="0" step="1" value="" placeholder="Qty" class="term-input w-[54px] text-[#00d8ff]" />
       </div>
 
       <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#07090d] border border-[#17222d]">
-        <span class="text-[#6c8294] text-[7.5px] uppercase">AVAIL. RECYCLE:</span>
-        <span id="metric-available-capital" class="text-[#00d8ff] font-bold text-[9px]">$60,220.50</span>
+        <span class="text-[#6c8294] text-[7.5px] uppercase">AVAIL:</span>
+        <span id="metric-available-capital" class="text-[#00d8ff] font-bold text-[9px]">$50,000.00</span>
       </div>
     </div>
 
@@ -655,32 +666,21 @@
         marketTestOverride: false, // Optional weekend/break test bypass
         isMarketOpen: true,        // Computed from America/New_York 23H schedule
         startingCapital: 50000.00,
-        totalNetProfit: 18420.50,
-        totalOrders: 418,
-        winCount: 331,
-        uptimeSeconds: (18 * 86400) + (14 * 3600) + (32 * 60) + 19,
+        totalNetProfit: 0.00,
+        totalOrders: 0,
+        winCount: 0,
+        maxPositions: 10,
+        sizePct: 10,
+        fixedAmount: null,
+        sharesPerTrade: null,
+        uptimeSeconds: 0,
         filter: 'ALL',
         hoveredTrace: null,
         shockwaves: [],
         pulseProgress: [0.0, 0.18, 0.36, 0.54, 0.72, 0.88],
         time: 0,
-        verdicts: [
-          { company: 'NVIDIA Corp.',       ticker: 'NVDA', type: 'TP', entry: '134.20', exit: '140.80', pnlDollar: '+$2,460.00', profitPct: '+4.92%', isWin: true,  color: '#00ff88' },
-          { company: 'Tesla Inc.',         ticker: 'TSLA', type: 'TP', entry: '248.50', exit: '256.90', pnlDollar: '+$1,690.00', profitPct: '+3.38%', isWin: true,  color: '#00d8ff' },
-          { company: 'Super Micro Comp.',  ticker: 'SMCI', type: 'TP', entry: '44.10',  exit: '47.90',  pnlDollar: '+$3,120.00', profitPct: '+8.62%', isWin: true,  color: '#f5b041' },
-          { company: 'Apple Inc.',         ticker: 'AAPL', type: 'TP', entry: '229.15', exit: '234.50', pnlDollar: '+$1,165.00', profitPct: '+2.33%', isWin: true,  color: '#00ff88' },
-          { company: 'Palantir Tech.',     ticker: 'PLTR', type: 'TP', entry: '63.80',  exit: '66.45',  pnlDollar: '+$1,380.00', profitPct: '+4.15%', isWin: true,  color: '#f5b041' },
-          { company: 'Meta Platforms',     ticker: 'META', type: 'TP', entry: '582.00', exit: '598.40', pnlDollar: '+$1,940.00', profitPct: '+2.82%', isWin: true,  color: '#00ff88' },
-          { company: 'Adv. Micro Devices', ticker: 'AMD',  type: 'SL', entry: '142.30', exit: '140.70', pnlDollar: '-$560.00',   profitPct: '-1.12%', isWin: false, color: '#ff3b5c' }
-        ],
-        positions: [
-          { company: 'NVIDIA Corp.',    ticker: 'NVDA', entry: 134.20, tp1: 138.00, tp2: 141.50, sl: 131.50, allocated: 5000, targets: [true, true, false],  openDollar: '+$246.00', profitPct: '+4.92%', isWin: true, color: '#00ff88' },
-          { company: 'Tesla Inc.',      ticker: 'TSLA', entry: 248.50, tp1: 254.00, tp2: 260.00, sl: 243.00, allocated: 5000, targets: [true, false, false], openDollar: '+$169.00', profitPct: '+3.38%', isWin: true, color: '#00d8ff' },
-          { company: 'Palantir Tech.',  ticker: 'PLTR', entry: 63.80,  tp1: 65.50,  tp2: 67.50,  sl: 62.10,  allocated: 5000, targets: [true, true, false],  openDollar: '+$207.50', profitPct: '+4.15%', isWin: true, color: '#f5b041' },
-          { company: 'Coinbase Global', ticker: 'COIN', entry: 280.00, tp1: 289.00, tp2: 298.00, sl: 274.00, allocated: 5000, targets: [true, false, false], openDollar: '+$187.00', profitPct: '+3.74%', isWin: true, color: '#00ff88' },
-          { company: 'Microsoft Corp.', ticker: 'MSFT', entry: 425.00, tp1: 432.00, tp2: 440.00, sl: 419.00, allocated: 5000, targets: [false, false, false],openDollar: '+$64.00',  profitPct: '+1.28%', isWin: true, color: '#00d8ff' },
-          { company: 'Amazon.com Inc.', ticker: 'AMZN', entry: 205.00, tp1: 210.00, tp2: 215.00, sl: 201.00, allocated: 5000, targets: [true, false, false], openDollar: '+$107.00', profitPct: '+2.14%', isWin: true, color: '#f5b041' }
-        ]
+        verdicts: [],
+        positions: []
       };
 
       const formatMoney = num => num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1670,22 +1670,63 @@
           checkUSMarket23H();
         });
 
-        // Starting Capital Apply
-        const applyCapital = () => {
-          const val = parseFloat(document.getElementById('input-starting-capital').value);
-          if (!isNaN(val) && val >= 100) {
-            state.startingCapital = val;
-            rebuildEquityBaseline();
-            apiCall('/api/config', 'POST', { starting_capital: val });
-            syncAllFinancialMetrics();
-            pushConsoleLine({
-              color: '#f5b041',
-              text: `[CAPITAL UPDATED] STARTING CAPITAL SET TO $${formatMoney(val)} | CUMULATIVE EQUITY: $${formatMoney(getCurrentCapital())}`
-            });
+        // Capital, Max Trades & Sizing Apply
+        const applyConfig = async () => {
+          const capVal = parseFloat(document.getElementById('input-starting-capital').value);
+          const maxPosVal = parseInt(document.getElementById('input-max-positions').value, 10);
+          const pctVal = parseFloat(document.getElementById('input-size-pct').value);
+          const fixedVal = parseFloat(document.getElementById('input-fixed-amount').value);
+          const sharesVal = parseFloat(document.getElementById('input-shares-per-trade').value);
+
+          const payload = {
+            max_positions: (!isNaN(maxPosVal) && maxPosVal >= 0) ? maxPosVal : 0,
+            size_pct: (!isNaN(pctVal) && pctVal > 0) ? pctVal : null,
+            fixed_amount: (!isNaN(fixedVal) && fixedVal > 0) ? fixedVal : null,
+            shares_per_trade: (!isNaN(sharesVal) && sharesVal > 0) ? sharesVal : null
+          };
+          if (!isNaN(capVal) && capVal >= 100) {
+            payload.starting_capital = capVal;
+            state.startingCapital = capVal;
+          }
+          rebuildEquityBaseline();
+          const res = await apiCall('/api/config', 'POST', payload);
+          if (res) applyServerState(res);
+          syncAllFinancialMetrics();
+        };
+        document.getElementById('apply-capital-btn').addEventListener('click', applyConfig);
+        ['input-starting-capital', 'input-max-positions', 'input-size-pct', 'input-fixed-amount', 'input-shares-per-trade'].forEach(id => {
+          document.getElementById(id).addEventListener('change', applyConfig);
+        });
+
+        // Reset Stats (Clean Slate)
+        document.getElementById('reset-stats-btn').addEventListener('click', async () => {
+          if (!confirm('Reset all previous profits and trades to $0.00?')) return;
+          const res = await apiCall('/api/reset', 'POST');
+          if (res) applyServerState(res);
+        });
+
+        // Auth Lock Modal Login
+        const doLogin = async () => {
+          const u = document.getElementById('auth-user-input').value.trim();
+          const pw = document.getElementById('auth-pass-input').value;
+          const errEl = document.getElementById('auth-error-msg');
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, password: pw })
+          });
+          if (res.ok) {
+            errEl.classList.add('hidden');
+            document.getElementById('auth-lock-modal').classList.add('hidden');
+            const st = await apiCall('/api/state');
+            if (st) applyServerState(st);
+          } else {
+            errEl.textContent = 'Invalid username or password';
+            errEl.classList.remove('hidden');
           }
         };
-        document.getElementById('apply-capital-btn').addEventListener('click', applyCapital);
-        document.getElementById('input-starting-capital').addEventListener('change', applyCapital);
+        document.getElementById('auth-login-btn').addEventListener('click', doLogin);
+        document.getElementById('auth-pass-input').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 
         // Credentials Connect (Empty by default)
         document.getElementById('save-creds-btn').addEventListener('click', () => {
@@ -1754,6 +1795,10 @@
           const opts = { method, headers: { 'Content-Type': 'application/json' } };
           if (body !== null) opts.body = JSON.stringify(body);
           const res = await fetch(path, opts);
+          if (res.status === 401) {
+            document.getElementById('auth-lock-modal').classList.remove('hidden');
+            return null;
+          }
           if (!res.ok) return null;
           backendAvailable = true;
           return await res.json();
@@ -1774,9 +1819,15 @@
         if (Array.isArray(data.positions)) state.positions = data.positions;
 
         const capInput = document.getElementById('input-starting-capital');
-        if (document.activeElement !== capInput) {
-          capInput.value = state.startingCapital;
-        }
+        if (document.activeElement !== capInput) capInput.value = state.startingCapital;
+        const maxPosInput = document.getElementById('input-max-positions');
+        if (document.activeElement !== maxPosInput && typeof data.max_positions !== 'undefined') maxPosInput.value = data.max_positions;
+        const pctInput = document.getElementById('input-size-pct');
+        if (document.activeElement !== pctInput) pctInput.value = data.size_pct ?? '';
+        const fixedInput = document.getElementById('input-fixed-amount');
+        if (document.activeElement !== fixedInput) fixedInput.value = data.fixed_amount ?? '';
+        const sharesInput = document.getElementById('input-shares-per-trade');
+        if (document.activeElement !== sharesInput) sharesInput.value = data.shares_per_trade ?? '';
         const ovBtn = document.getElementById('market-override-btn');
         ovBtn.textContent = state.marketTestOverride ? 'TEST: ON' : 'TEST: OFF';
         ovBtn.className = state.marketTestOverride
@@ -1836,5 +1887,27 @@
       };
     })();
   </script>
+  <!-- ==================== DASHBOARD AUTH LOCK MODAL ==================== -->
+  <div id="auth-lock-modal" class="hidden fixed inset-0 z-50 bg-[#05070b]/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-[360px] bg-[#0b0f15] border border-[#1f2c3a] rounded-[6px] p-5 shadow-2xl">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-2 h-2 rounded-full bg-[#00ff88]"></span>
+        <h2 class="text-[12px] font-bold tracking-wider text-white uppercase">SUMOU TUWAIQ // SECURITY LOCK</h2>
+      </div>
+      <p class="text-[10px] text-[#6c8294] mb-4">Enter your terminal credentials to unlock controls and live telemetry.</p>
+      <div class="space-y-2.5">
+        <div>
+          <label class="block text-[8.5px] text-[#6c8294] mb-1 uppercase">USERNAME</label>
+          <input id="auth-user-input" type="text" class="term-input w-full py-1.5 px-2 text-[11px]" placeholder="Username" />
+        </div>
+        <div>
+          <label class="block text-[8.5px] text-[#6c8294] mb-1 uppercase">PASSWORD</label>
+          <input id="auth-pass-input" type="password" class="term-input w-full py-1.5 px-2 text-[11px]" placeholder="Password" />
+        </div>
+        <div id="auth-error-msg" class="hidden text-[9.5px] text-[#ff3b5c] font-bold"></div>
+        <button id="auth-login-btn" type="button" class="w-full py-1.5 rounded-[3px] bg-[#00ff88]/20 hover:bg-[#00ff88]/30 border border-[#00ff88]/60 text-[#00ff88] text-[10px] font-bold tracking-wider uppercase cursor-pointer">UNLOCK TERMINAL</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
