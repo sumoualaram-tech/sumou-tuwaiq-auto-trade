@@ -272,6 +272,7 @@
           <span id="pulse-heart-icon" class="inline-block transition-transform duration-150">💚</span>
           <span id="pulse-sound-label">PULSE: OFF</span>
         </button>
+        <button id="test-voice-btn" type="button" title="Test Arabic Voice Alert" class="px-1.5 py-0.5 rounded-[2px] border border-[#00d8ff]/45 bg-[#00d8ff]/10 text-[#00d8ff] text-[8.5px] font-bold cursor-pointer hover:bg-[#00d8ff]/20">🔊</button>
         <span id="et-clock" class="text-[9.5px] font-bold text-slate-200 tracking-wider">--:--:-- ET</span>
       </div>
     </div>
@@ -1828,27 +1829,75 @@
           pushConsoleLine({ color: '#00ff88', text: `[AUTH] ACCOUNT CREDENTIALS SET FOR USER "${user}"` });
         });
 
-        // Hidden Background Arabic Voice Alerts (BUY / TP / SL)
-        const eventVoices = {
-          BUY: new Audio('/static/sounds/buy_arhab.wav'),
-          TP: new Audio('/static/sounds/tp_kafu.wav'),
-          SL: new Audio('/static/sounds/sl_absher.wav')
+        // Hidden Background Arabic Voice Alerts (BUY / TP / SL) via Web Audio API
+        const voiceUrls = {
+          BUY: '/static/sounds/buy_arhab.wav',
+          TP: '/static/sounds/tp_kafu.wav',
+          SL: '/static/sounds/sl_absher.wav'
         };
-        Object.values(eventVoices).forEach(a => { a.preload = 'auto'; a.volume = 0.9; });
-        let audioUnlocked = false;
-        document.addEventListener('click', () => {
-          if (audioUnlocked) return;
-          audioUnlocked = true;
-          Object.values(eventVoices).forEach(a => {
-            a.muted = true;
-            a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
-          });
-        }, { once: true });
-        function playEventVoice(kind) {
-          const a = eventVoices[kind];
-          if (!a) return;
-          try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) {}
+        let voiceCtx = null;
+        const voiceBuffers = {};
+        function ensureVoiceCtx() {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!voiceCtx && Ctx) voiceCtx = new Ctx();
+          if (voiceCtx && voiceCtx.state === 'suspended') voiceCtx.resume().catch(() => {});
+          return voiceCtx;
         }
+        async function preloadVoiceBuffers() {
+          const ctx = ensureVoiceCtx();
+          if (!ctx) return;
+          for (const [k, url] of Object.entries(voiceUrls)) {
+            if (voiceBuffers[k]) continue;
+            try {
+              const r = await fetch(url);
+              if (!r.ok) continue;
+              const arr = await r.arrayBuffer();
+              voiceBuffers[k] = await ctx.decodeAudioData(arr);
+            } catch (e) {}
+          }
+        }
+        function unlockAudioOnce() {
+          ensureVoiceCtx();
+          preloadVoiceBuffers();
+        }
+        document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+        document.addEventListener('click', unlockAudioOnce, { passive: true });
+        async function playEventVoice(kind) {
+          const url = voiceUrls[kind];
+          if (!url) return;
+          try {
+            const ctx = ensureVoiceCtx();
+            if (ctx) {
+              if (!voiceBuffers[kind]) await preloadVoiceBuffers();
+              if (voiceBuffers[kind]) {
+                if (ctx.state === 'suspended') await ctx.resume();
+                const src = ctx.createBufferSource();
+                src.buffer = voiceBuffers[kind];
+                const gain = ctx.createGain();
+                gain.gain.value = 1.9;
+                const comp = ctx.createDynamicsCompressor();
+                src.connect(gain);
+                gain.connect(comp);
+                comp.connect(ctx.destination);
+                src.start(0);
+                return;
+              }
+            }
+          } catch (e) {
+            pushConsoleLine({ color: '#ff3b5c', text: `[VOICE ERR] ${kind}: ${e.message || e}` });
+          }
+          try {
+            const a = new Audio(url);
+            a.volume = 1.0;
+            await a.play();
+          } catch (e) {
+            pushConsoleLine({ color: '#ff3b5c', text: `[VOICE BLOCKED] ${kind}: ${e.message || e}` });
+          }
+        }
+        document.getElementById('test-voice-btn').addEventListener('click', () => {
+          unlockAudioOnce();
+          playEventVoice('BUY');
+        });
 
         // Continuous Green Heartbeat Pulse Sound (60 BPM Lub-Dub)
         let hbCtx = null, hbTimer = null, hbRunning = false;
@@ -1859,19 +1908,23 @@
           if (!hbCtx) hbCtx = new (window.AudioContext || window.webkitAudioContext)();
           if (hbCtx.state === 'suspended') hbCtx.resume();
           const thump = (off, f0, f1, dur, vol) => {
-            const o = hbCtx.createOscillator(), g = hbCtx.createGain();
-            o.type = 'sine';
+            const o1 = hbCtx.createOscillator(), o2 = hbCtx.createOscillator(), g = hbCtx.createGain();
+            o1.type = 'triangle';
+            o2.type = 'sine';
             const t = hbCtx.currentTime + off;
-            o.frequency.setValueAtTime(f0, t);
-            o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+            o1.frequency.setValueAtTime(f0, t);
+            o1.frequency.exponentialRampToValueAtTime(f1, t + dur);
+            o2.frequency.setValueAtTime(f0 * 0.65, t);
+            o2.frequency.exponentialRampToValueAtTime(f1 * 0.65, t + dur);
             g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
             g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-            o.connect(g); g.connect(hbCtx.destination);
-            o.start(t); o.stop(t + dur + 0.02);
+            o1.connect(g); o2.connect(g); g.connect(hbCtx.destination);
+            o1.start(t); o2.start(t);
+            o1.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
           };
-          thump(0.00, 95, 42, 0.11, 0.18);
-          thump(0.16, 115, 48, 0.13, 0.14);
+          thump(0.00, 210, 82, 0.14, 0.85);
+          thump(0.16, 250, 95, 0.16, 0.70);
           hbHeart.style.transform = 'scale(1.4)';
           setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 220);
         }
@@ -2004,19 +2057,29 @@
 
         // Hidden background voice alerts (no UI clutter)
         if (Array.isArray(data.logs) && data.logs.length > 0) {
-          const newest = data.logs[data.logs.length - 1];
-          const sigKey = `${newest.ts}|${newest.text}`;
-          if (window._lastVoiceLogKey && window._lastVoiceLogKey !== sigKey) {
-            const txt = newest.text || '';
-            if (txt.includes('WEBHOOK] BUY ') || txt.includes('[SIMULATION] BUY ')) {
-              playEventVoice('BUY');
-            } else if (txt.includes('[PARTIAL TP]') || (txt.includes('[RECYCLED]') && txt.includes('(TP'))) {
-              playEventVoice('TP');
-            } else if (txt.includes('(SL)') || txt.includes('(TRAILING_STOP)')) {
-              playEventVoice('SL');
+          if (!window._voiceLogInitialized) {
+            window._voiceLogInitialized = true;
+            window._seenVoiceLogKeys = new Set(data.logs.map(l => `${l.ts}|${l.text}`));
+          } else {
+            const newLogs = data.logs.filter(l => !window._seenVoiceLogKeys.has(`${l.ts}|${l.text}`));
+            newLogs.forEach(l => window._seenVoiceLogKeys.add(`${l.ts}|${l.text}`));
+            if (window._seenVoiceLogKeys.size > 300) {
+              window._seenVoiceLogKeys = new Set(data.logs.map(l => `${l.ts}|${l.text}`));
+            }
+            for (const l of newLogs) {
+              const txt = l.text || '';
+              if (txt.includes('WEBHOOK] BUY ') || txt.includes('[SIMULATION] BUY ')) {
+                playEventVoice('BUY');
+                break;
+              } else if (txt.includes('[PARTIAL TP]') || (txt.includes('[RECYCLED]') && txt.includes('(TP'))) {
+                playEventVoice('TP');
+                break;
+              } else if (txt.includes('(SL)') || txt.includes('(TRAILING_STOP)')) {
+                playEventVoice('SL');
+                break;
+              }
             }
           }
-          window._lastVoiceLogKey = sigKey;
         }
 
         if (Array.isArray(data.logs)) {
