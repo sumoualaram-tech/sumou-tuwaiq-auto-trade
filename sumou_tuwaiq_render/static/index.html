@@ -1373,22 +1373,43 @@
         });
         ctx.globalAlpha = 1;
 
+        const hbVal = window._hbPulseBoost || 0;
+        window._hbPulseBoost = hbVal * 0.87;
+        const hubR = 34 + hbVal * 6.5;
+        const hubColor = (state.isRunning && state.isMarketOpen) ? '#00ff88' : '#ff3b5c';
+
+        if (hbVal > 0.03) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, hubR + 5 + hbVal * 6, 0, Math.PI * 2);
+          ctx.strokeStyle = hubColor;
+          ctx.globalAlpha = hbVal * 0.45;
+          ctx.lineWidth = 2 + hbVal * 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
         ctx.beginPath();
-        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
         ctx.fillStyle = '#07090d';
         ctx.fill();
-        ctx.strokeStyle = (state.isRunning && state.isMarketOpen) ? '#00ff88' : '#ff3b5c';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = hubColor;
+        ctx.lineWidth = 2.4 + hbVal * 1.4;
         ctx.stroke();
 
+        ctx.save();
+        ctx.translate(cx, cy);
+        const txtScale = 1 + hbVal * 0.10;
+        ctx.scale(txtScale, txtScale);
         ctx.fillStyle = '#f5b041';
         ctx.font = 'bold 13px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('SUMOU', cx, cy - 7);
+        ctx.fillText('SUMOU', 0, -7);
         ctx.fillStyle = '#00ff88';
         ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
-        ctx.fillText('IBKR', cx, cy + 8);
+        ctx.fillText('IBKR', 0, 8);
+        ctx.restore();
 
         for (let i = state.shockwaves.length - 1; i >= 0; i--) {
           const sw = state.shockwaves[i];
@@ -1829,22 +1850,22 @@
           pushConsoleLine({ color: '#00ff88', text: `[AUTH] ACCOUNT CREDENTIALS SET FOR USER "${user}"` });
         });
 
-        // Hidden Background Arabic Voice Alerts (BUY / TP / SL) via Web Audio API
+        // Unified Audio Engine (Shared AudioContext for Heartbeat + Arabic BUY/TP/SL Voices)
         const voiceUrls = {
           BUY: '/static/sounds/buy_arhab.wav',
           TP: '/static/sounds/tp_kafu.wav',
           SL: '/static/sounds/sl_absher.wav'
         };
-        let voiceCtx = null;
+        let sharedAudioCtx = null;
         const voiceBuffers = {};
-        function ensureVoiceCtx() {
+        function ensureSharedAudioCtx() {
           const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!voiceCtx && Ctx) voiceCtx = new Ctx();
-          if (voiceCtx && voiceCtx.state === 'suspended') voiceCtx.resume().catch(() => {});
-          return voiceCtx;
+          if (!sharedAudioCtx && Ctx) sharedAudioCtx = new Ctx();
+          if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+          return sharedAudioCtx;
         }
         async function preloadVoiceBuffers() {
-          const ctx = ensureVoiceCtx();
+          const ctx = ensureSharedAudioCtx();
           if (!ctx) return;
           for (const [k, url] of Object.entries(voiceUrls)) {
             if (voiceBuffers[k]) continue;
@@ -1857,7 +1878,7 @@
           }
         }
         function unlockAudioOnce() {
-          ensureVoiceCtx();
+          ensureSharedAudioCtx();
           preloadVoiceBuffers();
         }
         document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
@@ -1866,7 +1887,7 @@
           const url = voiceUrls[kind];
           if (!url) return;
           try {
-            const ctx = ensureVoiceCtx();
+            const ctx = ensureSharedAudioCtx();
             if (ctx) {
               if (!voiceBuffers[kind]) await preloadVoiceBuffers();
               if (voiceBuffers[kind]) {
@@ -1899,48 +1920,53 @@
           playEventVoice('BUY');
         });
 
-        // Continuous Green Heartbeat Pulse Sound (60 BPM Lub-Dub)
-        let hbCtx = null, hbTimer = null, hbRunning = false;
+        // Soft Organic Lub-Dub Heartbeat (Sound + SUMOU IBKR Radar Visual Pulse)
+        let hbRunning = false;
         const hbBtn = document.getElementById('pulse-sound-btn');
         const hbHeart = document.getElementById('pulse-heart-icon');
         const hbLbl = document.getElementById('pulse-sound-label');
-        function playLubDub() {
-          if (!hbCtx) hbCtx = new (window.AudioContext || window.webkitAudioContext)();
-          if (hbCtx.state === 'suspended') hbCtx.resume();
+        function triggerVisualBeat() {
+          window._hbPulseBoost = 1.0;
+          if (hbHeart) {
+            hbHeart.style.transform = 'scale(1.38)';
+            setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 180);
+          }
+          setTimeout(() => { window._hbPulseBoost = 0.72; }, 165);
+        }
+        function playLubDubSound() {
+          const ctx = ensureSharedAudioCtx();
+          if (!ctx) return;
           const thump = (off, f0, f1, dur, vol) => {
-            const o1 = hbCtx.createOscillator(), o2 = hbCtx.createOscillator(), g = hbCtx.createGain();
-            o1.type = 'triangle';
-            o2.type = 'sine';
-            const t = hbCtx.currentTime + off;
-            o1.frequency.setValueAtTime(f0, t);
-            o1.frequency.exponentialRampToValueAtTime(f1, t + dur);
-            o2.frequency.setValueAtTime(f0 * 0.65, t);
-            o2.frequency.exponentialRampToValueAtTime(f1 * 0.65, t + dur);
+            const o = ctx.createOscillator();
+            const lp = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            o.type = 'sine';
+            lp.type = 'lowpass';
+            lp.frequency.value = 240;
+            const t = ctx.currentTime + off;
+            o.frequency.setValueAtTime(f0, t);
+            o.frequency.exponentialRampToValueAtTime(f1, t + dur);
             g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+            g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
             g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-            o1.connect(g); o2.connect(g); g.connect(hbCtx.destination);
-            o1.start(t); o2.start(t);
-            o1.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+            o.connect(lp); lp.connect(g); g.connect(ctx.destination);
+            o.start(t); o.stop(t + dur + 0.03);
           };
-          thump(0.00, 210, 82, 0.14, 0.85);
-          thump(0.16, 250, 95, 0.16, 0.70);
-          hbHeart.style.transform = 'scale(1.4)';
-          setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 220);
+          thump(0.00, 145, 55, 0.14, 0.34);
+          thump(0.165, 175, 65, 0.15, 0.24);
         }
-        function hbLoop() {
-          if (!hbRunning) return;
-          playLubDub();
-          hbTimer = setTimeout(hbLoop, 1000);
-        }
+        setInterval(() => {
+          triggerVisualBeat();
+          if (hbRunning) playLubDubSound();
+        }, 1000);
         hbBtn.addEventListener('click', () => {
           hbRunning = !hbRunning;
           if (hbRunning) {
+            unlockAudioOnce();
             hbLbl.textContent = 'PULSE: ON';
             hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88] bg-[#00ff88]/20 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
-            hbLoop();
+            playLubDubSound();
           } else {
-            clearTimeout(hbTimer);
             hbLbl.textContent = 'PULSE: OFF';
             hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88]/45 bg-[#00ff88]/10 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
           }
