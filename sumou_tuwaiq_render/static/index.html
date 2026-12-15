@@ -268,6 +268,10 @@
       </button>
 
       <div class="hidden md:flex items-center gap-1.5 bg-[#0b0f15] border border-[#17222d] px-2 py-0.5 rounded-[3px]">
+        <button id="pulse-sound-btn" type="button" title="Toggle Continuous Heartbeat Pulse" class="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88]/45 bg-[#00ff88]/10 text-[#00ff88] text-[8.5px] font-bold cursor-pointer">
+          <span id="pulse-heart-icon" class="inline-block transition-transform duration-150">💚</span>
+          <span id="pulse-sound-label">PULSE: OFF</span>
+        </button>
         <span id="et-clock" class="text-[9.5px] font-bold text-slate-200 tracking-wider">--:--:-- ET</span>
       </div>
     </div>
@@ -310,6 +314,13 @@
         <label for="input-shares-per-trade" class="text-[#6c8294] text-[8px] uppercase tracking-wider">SHARES:</label>
         <input id="input-shares-per-trade" type="number" min="0" step="1" value="" placeholder="Qty" class="term-input w-[54px] text-[#00d8ff]" />
       </div>
+
+      <div class="flex items-center gap-1">
+        <label for="input-daily-loss-limit" class="text-[#6c8294] text-[8px] uppercase tracking-wider">DAILY LOSS ($):</label>
+        <input id="input-daily-loss-limit" type="number" min="0" step="100" value="" placeholder="Off" class="term-input w-[60px] text-[#ff3b5c]" />
+      </div>
+
+      <button id="dup-guard-btn" type="button" class="px-1.5 py-0.5 rounded-[2px] bg-[#00ff88]/15 border border-[#00ff88]/50 text-[#00ff88] text-[8px] font-bold cursor-pointer">DUP GUARD: ON</button>
 
       <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#07090d] border border-[#17222d]">
         <span class="text-[#6c8294] text-[7.5px] uppercase">AVAIL:</span>
@@ -444,15 +455,18 @@
               <div class="pt-1 border-t border-[#17222d] space-y-1">
                 <div class="flex items-center gap-1">
                   <span class="text-[7px] text-[#6c8294] w-6">15M</span>
-                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div class="h-full bg-[#00ff88]" style="width:88%"></div></div>
+                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div id="tf-bar-15m" class="h-full bg-[#00ff88]" style="width:0%"></div></div>
+                  <span id="tf-stat-15m" class="text-[7px] text-slate-300 font-bold whitespace-nowrap">0% · $0</span>
                 </div>
                 <div class="flex items-center gap-1">
                   <span class="text-[7px] text-[#6c8294] w-6">1H</span>
-                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div class="h-full bg-[#f5b041]" style="width:76%"></div></div>
+                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div id="tf-bar-1h" class="h-full bg-[#f5b041]" style="width:0%"></div></div>
+                  <span id="tf-stat-1h" class="text-[7px] text-slate-300 font-bold whitespace-nowrap">0% · $0</span>
                 </div>
                 <div class="flex items-center gap-1">
                   <span class="text-[7px] text-[#6c8294] w-6">4H</span>
-                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div class="h-full bg-[#00d8ff]" style="width:92%"></div></div>
+                  <div class="flex-1 h-1 bg-[#17222d] rounded"><div id="tf-bar-4h" class="h-full bg-[#00d8ff]" style="width:0%"></div></div>
+                  <span id="tf-stat-4h" class="text-[7px] text-slate-300 font-bold whitespace-nowrap">0% · $0</span>
                 </div>
               </div>
             </div>
@@ -493,10 +507,12 @@
           </div>
 
           <div class="grid grid-cols-12 px-2 py-1 text-[8px] text-[#6c8294] border-b border-[#17222d] tracking-wider uppercase shrink-0">
-            <div class="col-span-4">EXECUTED COMPANY</div>
+            <div class="col-span-3">COMPANY / SHARES</div>
+            <div class="col-span-2">TARGETS</div>
+            <div class="col-span-1">DUR</div>
             <div class="col-span-3">ENTRY → EXIT</div>
-            <div class="col-span-3 text-right">NET P&amp;L ($)</div>
-            <div class="col-span-2 text-right">PROFIT %</div>
+            <div class="col-span-2 text-right">NET P&amp;L</div>
+            <div class="col-span-1 text-right">%</div>
           </div>
 
           <div id="verdicts-tbody" class="flex-1 overflow-y-auto divide-y divide-[#121a24] text-[9.5px]"></div>
@@ -505,15 +521,20 @@
         <!-- Bottom Table: ACTIVE IBKR OPEN POSITIONS -->
         <div class="panel flex-1 flex flex-col min-h-0">
           <div class="panel-hdr">
-            <span>ACTIVE SMU|BOOM POSITIONS — TRAILING STOP &amp; TARGETS</span>
-            <span class="text-[8px] text-[#f5b041]">AUTO-TRAIL ACTIVE</span>
+            <span>ACTIVE SMU|BOOM POSITIONS — UNLIMITED TARGETS</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[8px] text-[#f5b041]">AUTO-TRAIL ACTIVE</span>
+              <button id="close-all-btn" type="button" class="px-1.5 py-0.2 rounded-[2px] bg-[#ff3b5c]/20 hover:bg-[#ff3b5c]/35 border border-[#ff3b5c]/60 text-[#ff3b5c] text-[7.5px] font-bold cursor-pointer">CLOSE ALL</button>
+            </div>
           </div>
 
           <div class="grid grid-cols-12 px-2 py-1 text-[8px] text-[#6c8294] border-b border-[#17222d] tracking-wider uppercase shrink-0">
-            <div class="col-span-4">COMPANY / TICKER</div>
-            <div class="col-span-3">TARGETS / STOP</div>
-            <div class="col-span-3 text-right">OPEN P&amp;L ($)</div>
-            <div class="col-span-2 text-right">PROFIT %</div>
+            <div class="col-span-3">COMPANY / SHARES</div>
+            <div class="col-span-1 text-right">LAST</div>
+            <div class="col-span-2 text-right">CHNG / %</div>
+            <div class="col-span-3 pl-1">TARGETS</div>
+            <div class="col-span-2 text-right">P&amp;L / %</div>
+            <div class="col-span-1 text-right">ACT</div>
           </div>
 
           <div id="positions-tbody" class="flex-1 overflow-y-auto divide-y divide-[#121a24] text-[9.5px]"></div>
@@ -741,6 +762,9 @@
         const now = new Date();
         const nyParts = new Intl.DateTimeFormat('en-US', {
           timeZone: 'America/New_York',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
           weekday: 'short',
           hour: '2-digit',
           minute: '2-digit',
@@ -751,13 +775,16 @@
         const partMap = {};
         nyParts.forEach(p => { partMap[p.type] = p.value; });
 
+        const year = partMap.year;
+        const month = partMap.month;
+        const day = partMap.day;
         const weekday = partMap.weekday; // Mon, Tue, Wed, Thu, Fri, Sat, Sun
         const hour = parseInt(partMap.hour, 10);
         const minute = partMap.minute;
         const second = partMap.second;
 
         document.getElementById('et-clock').textContent =
-          `${String(hour).padStart(2, '0')}:${minute}:${second} ET (${weekday.toUpperCase()})`;
+          `${year}-${month}-${day} · ${String(hour).padStart(2, '0')}:${minute}:${second} ET (${weekday.toUpperCase()})`;
 
         const isWeekend = (weekday === 'Sat' || weekday === 'Sun');
         const isDailyBreak = (hour === 17); // 17:00 - 18:00 ET daily 1-hour break
@@ -898,18 +925,26 @@
         tbody.innerHTML = list.slice(0, 60).map((v, idx) => {
           const isTraced = state.hoveredTrace && state.hoveredTrace.table === 'verdict' && state.hoveredTrace.idx === idx;
           const badge = v.isWin ? '🟩' : '🟥';
+          const soldTxt = v.sold_shares ?? v.shares ?? 0;
+          const remTxt = v.remaining_shares ?? 0;
+          const tHit = Number(v.targets_hit ?? (v.isWin ? 1 : 0));
+          const tgtBadge = tHit > 0
+            ? `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/45">🟩T1..T${tHit} ✓${tHit}</span>`
+            : `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold bg-[#ff3b5c]/15 text-[#ff3b5c] border border-[#ff3b5c]/45">${v.reason || 'SL'}</span>`;
+          const durTxt = v.duration || '<1D';
           return `
             <div class="term-row verdict-item grid grid-cols-12 items-center px-2 py-1.5 cursor-pointer ${flashTop && idx === 0 ? 'flash-row' : ''} ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
-              <div class="col-span-4 truncate pr-1">
-                <span class="text-[8.5px] mr-0.5">${badge}</span>
-                <strong class="text-white">${v.ticker}</strong>
-                <span class="text-[8px] text-[#6c8294] ml-1">${v.company}</span>
+              <div class="col-span-3 truncate pr-1">
+                <div><span class="text-[8.5px] mr-0.5">${badge}</span><strong class="text-white">${v.ticker}</strong></div>
+                <div class="text-[7.5px] text-[#6c8294]">SOLD <span class="text-[#00ff88]">${soldTxt}</span> · REM <span class="text-[#00d8ff]">${remTxt}</span></div>
               </div>
-              <div class="col-span-3 text-[8.5px]">
+              <div class="col-span-2 truncate pr-1">${tgtBadge}</div>
+              <div class="col-span-1 text-[8px] text-slate-300 font-bold">${durTxt}</div>
+              <div class="col-span-3 text-[8px] truncate">
                 <span class="text-slate-300">$${v.entry}</span><span class="text-[#4a6268]">→</span><span class="text-[#00d8ff]">$${v.exit}</span>
               </div>
-              <div class="col-span-3 text-right font-bold text-[9px] ${v.isWin ? 'text-slate-200' : 'text-[#ff3b5c]'}">${v.pnlDollar}</div>
-              <div class="col-span-2 text-right font-extrabold text-[9.5px]" style="color:${v.color}">${v.profitPct}</div>
+              <div class="col-span-2 text-right font-bold text-[8.5px] ${v.isWin ? 'text-slate-200' : 'text-[#ff3b5c]'}">${v.pnlDollar}</div>
+              <div class="col-span-1 text-right font-extrabold text-[8.5px]" style="color:${v.color}">${v.profitPct}</div>
             </div>
           `;
         }).join('');
@@ -932,22 +967,56 @@
         const tbody = document.getElementById('positions-tbody');
         tbody.innerHTML = state.positions.map((p, idx) => {
           const isTraced = state.hoveredTrace && state.hoveredTrace.table === 'pos' && state.hoveredTrace.idx === idx;
-          const targetBoxes = p.targets.map((hit, tIdx) =>
+          const tArr = Array.isArray(p.targets) ? p.targets : [false, false, false];
+          const hits = tArr.filter(Boolean).length;
+          const targetBoxes = tArr.map((hit, tIdx) =>
             `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold ${hit ? 'bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/45' : 'bg-[#0d131b] text-[#4a6268] border border-[#17222d]'}">${hit ? '🟩' : '▫'}T${tIdx + 1}</span>`
           ).join(' ');
+          const hitBadge = hits > 0 ? `<span class="px-1 py-0.2 rounded-[2px] text-[7px] font-bold bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88]/50">✓${hits}</span>` : '';
+          const totSh = Number(p.total_shares ?? p.shares ?? 0).toFixed(0);
+          const soldSh = Number(p.sold_shares ?? 0).toFixed(0);
+          const remSh = Number(p.remaining_shares ?? p.shares ?? 0).toFixed(0);
+          const entryVal = Number(p.entry || 0);
+          const lastVal = Number(p.last_price ?? entryVal);
+          const lastStr = lastVal < 5 ? lastVal.toFixed(4) : lastVal.toFixed(2);
+          const chngVal = Number(p.chng ?? (lastVal - entryVal));
+          const chngPctVal = Number(p.chngPct ?? (entryVal > 0 ? ((lastVal - entryVal) / entryVal) * 100 : 0));
+          const chngClr = chngVal >= 0 ? 'text-[#00ff88]' : 'text-[#ff3b5c]';
+          const chngStr = `${chngVal >= 0 ? '+' : '-'}$${Math.abs(chngVal) < 5 ? Math.abs(chngVal).toFixed(4) : Math.abs(chngVal).toFixed(2)}`;
+          const chngPctStr = `${chngPctVal >= 0 ? '+' : ''}${chngPctVal.toFixed(2)}%`;
 
           return `
             <div class="term-row pos-item grid grid-cols-12 items-center px-2 py-1.5 cursor-pointer ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
-              <div class="col-span-4 truncate pr-1">
-                <strong class="text-white">${p.ticker}</strong>
-                <span class="text-[8px] text-[#6c8294] ml-1">${p.company}</span>
+              <div class="col-span-3 truncate pr-1">
+                <div><strong class="text-white">${p.ticker}</strong></div>
+                <div class="text-[7px] text-[#6c8294]">T <span class="text-slate-300">${totSh}</span>·S <span class="text-[#00ff88]">${soldSh}</span>·R <span class="text-[#00d8ff]">${remSh}</span></div>
               </div>
-              <div class="col-span-3 flex items-center gap-0.5">${targetBoxes}</div>
-              <div class="col-span-3 text-right font-bold text-[9px] text-slate-200">${p.openDollar}</div>
-              <div class="col-span-2 text-right font-extrabold text-[9.5px] ${p.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${p.profitPct}</div>
+              <div class="col-span-1 text-right font-bold text-[8.5px] text-white">$${lastStr}</div>
+              <div class="col-span-2 text-right leading-tight">
+                <div class="text-[8px] font-bold ${chngClr}">${chngStr}</div>
+                <div class="text-[7.5px] font-bold ${chngClr}">${chngPctStr}</div>
+              </div>
+              <div class="col-span-3 pl-1 flex flex-wrap items-center gap-0.5">${targetBoxes} ${hitBadge}</div>
+              <div class="col-span-2 text-right leading-tight">
+                <div class="font-bold text-[8.5px] text-slate-200">${p.openDollar}</div>
+                <div class="font-extrabold text-[8.5px] ${p.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${p.profitPct}</div>
+              </div>
+              <div class="col-span-1 text-right">
+                <button type="button" data-close-ticker="${p.ticker}" class="pos-close-btn px-1 py-0.2 rounded-[2px] bg-[#ff3b5c]/15 hover:bg-[#ff3b5c]/35 border border-[#ff3b5c]/50 text-[#ff3b5c] text-[7px] font-bold cursor-pointer">CLOSE</button>
+              </div>
             </div>
           `;
         }).join('');
+
+        tbody.querySelectorAll('.pos-close-btn').forEach(btn => {
+          btn.addEventListener('click', async e => {
+            e.stopPropagation();
+            const tk = btn.getAttribute('data-close-ticker');
+            if (!confirm(`Close remaining shares of ${tk}?`)) return;
+            const res = await apiCall('/api/positions/close', 'POST', { ticker: tk });
+            if (res && res.state) applyServerState(res.state);
+          });
+        });
 
         tbody.querySelectorAll('.pos-item').forEach(el => {
           el.addEventListener('mouseenter', () => {
@@ -1304,21 +1373,21 @@
         ctx.globalAlpha = 1;
 
         ctx.beginPath();
-        ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
         ctx.fillStyle = '#07090d';
         ctx.fill();
         ctx.strokeStyle = (state.isRunning && state.isMarketOpen) ? '#00ff88' : '#ff3b5c';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 2.4;
         ctx.stroke();
 
         ctx.fillStyle = '#f5b041';
-        ctx.font = 'bold 8px "JetBrains Mono", monospace';
+        ctx.font = 'bold 13px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('SUMOU', cx, cy - 4);
+        ctx.fillText('SUMOU', cx, cy - 7);
         ctx.fillStyle = '#00ff88';
-        ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
-        ctx.fillText('IBKR', cx, cy + 5);
+        ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+        ctx.fillText('IBKR', cx, cy + 8);
 
         for (let i = state.shockwaves.length - 1; i >= 0; i--) {
           const sw = state.shockwaves[i];
@@ -1351,12 +1420,14 @@
         const cy = (neuralRect.top - heroRect.top) + neuralRect.height * 0.52;
         const hubR = Math.min(neuralRect.width, neuralRect.height) * 0.34;
 
-        const verdictRows = Array.from(document.querySelectorAll('#verdicts-tbody .verdict-item')).slice(0, 3);
-        const posRows = Array.from(document.querySelectorAll('#positions-tbody .pos-item')).slice(0, 3);
+        const verdictRows = Array.from(document.querySelectorAll('#verdicts-tbody .verdict-item')).slice(0, 18);
+        const posRows = Array.from(document.querySelectorAll('#positions-tbody .pos-item')).slice(0, 18);
 
+        const vCount = Math.max(1, verdictRows.length);
+        const pCount = Math.max(1, posRows.length);
         const anchors = [
-          ...verdictRows.map((el, i) => ({ el, table: 'verdict', idx: i, color: state.verdicts[i]?.color || '#00ff88', ang: Math.PI - 0.58 + i * 0.24 })),
-          ...posRows.map((el, i) => ({ el, table: 'pos', idx: i, color: state.positions[i]?.color || '#00d8ff', ang: Math.PI + 0.14 + i * 0.24 }))
+          ...verdictRows.map((el, i) => ({ el, table: 'verdict', idx: i, color: state.verdicts[i]?.color || '#00ff88', ang: Math.PI - 0.72 + (i / vCount) * 0.65 })),
+          ...posRows.map((el, i) => ({ el, table: 'pos', idx: i, color: state.positions[i]?.color || '#00d8ff', ang: Math.PI + 0.08 + (i / pCount) * 0.65 }))
         ];
 
         let html = '';
@@ -1677,12 +1748,14 @@
           const pctVal = parseFloat(document.getElementById('input-size-pct').value);
           const fixedVal = parseFloat(document.getElementById('input-fixed-amount').value);
           const sharesVal = parseFloat(document.getElementById('input-shares-per-trade').value);
+          const dllVal = parseFloat(document.getElementById('input-daily-loss-limit').value);
 
           const payload = {
             max_positions: (!isNaN(maxPosVal) && maxPosVal >= 0) ? maxPosVal : 0,
             size_pct: (!isNaN(pctVal) && pctVal > 0) ? pctVal : null,
             fixed_amount: (!isNaN(fixedVal) && fixedVal > 0) ? fixedVal : null,
-            shares_per_trade: (!isNaN(sharesVal) && sharesVal > 0) ? sharesVal : null
+            shares_per_trade: (!isNaN(sharesVal) && sharesVal > 0) ? sharesVal : null,
+            daily_loss_limit: (!isNaN(dllVal) && dllVal > 0) ? dllVal : null
           };
           if (!isNaN(capVal) && capVal >= 100) {
             payload.starting_capital = capVal;
@@ -1694,8 +1767,20 @@
           syncAllFinancialMetrics();
         };
         document.getElementById('apply-capital-btn').addEventListener('click', applyConfig);
-        ['input-starting-capital', 'input-max-positions', 'input-size-pct', 'input-fixed-amount', 'input-shares-per-trade'].forEach(id => {
+        ['input-starting-capital', 'input-max-positions', 'input-size-pct', 'input-fixed-amount', 'input-shares-per-trade', 'input-daily-loss-limit'].forEach(id => {
           document.getElementById(id).addEventListener('change', applyConfig);
+        });
+
+        document.getElementById('dup-guard-btn').addEventListener('click', async () => {
+          const isOn = document.getElementById('dup-guard-btn').textContent.includes('ON');
+          const res = await apiCall('/api/toggle', 'POST', { duplicate_guard: !isOn });
+          if (res) applyServerState(res);
+        });
+
+        document.getElementById('close-all-btn').addEventListener('click', async () => {
+          if (!confirm('Liquidate ALL open positions in TWS and dashboard?')) return;
+          const res = await apiCall('/api/positions/close_all', 'POST');
+          if (res && res.state) applyServerState(res.state);
         });
 
         // Reset Stats (Clean Slate)
@@ -1741,6 +1826,71 @@
           statusEl.textContent = `LINKED (${user})`;
           statusEl.className = 'text-[8px] text-[#00ff88] font-bold';
           pushConsoleLine({ color: '#00ff88', text: `[AUTH] ACCOUNT CREDENTIALS SET FOR USER "${user}"` });
+        });
+
+        // Hidden Background Arabic Voice Alerts (BUY / TP / SL)
+        const eventVoices = {
+          BUY: new Audio('/static/sounds/buy_arhab.wav'),
+          TP: new Audio('/static/sounds/tp_kafu.wav'),
+          SL: new Audio('/static/sounds/sl_absher.wav')
+        };
+        Object.values(eventVoices).forEach(a => { a.preload = 'auto'; a.volume = 0.9; });
+        let audioUnlocked = false;
+        document.addEventListener('click', () => {
+          if (audioUnlocked) return;
+          audioUnlocked = true;
+          Object.values(eventVoices).forEach(a => {
+            a.muted = true;
+            a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
+          });
+        }, { once: true });
+        function playEventVoice(kind) {
+          const a = eventVoices[kind];
+          if (!a) return;
+          try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) {}
+        }
+
+        // Continuous Green Heartbeat Pulse Sound (60 BPM Lub-Dub)
+        let hbCtx = null, hbTimer = null, hbRunning = false;
+        const hbBtn = document.getElementById('pulse-sound-btn');
+        const hbHeart = document.getElementById('pulse-heart-icon');
+        const hbLbl = document.getElementById('pulse-sound-label');
+        function playLubDub() {
+          if (!hbCtx) hbCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (hbCtx.state === 'suspended') hbCtx.resume();
+          const thump = (off, f0, f1, dur, vol) => {
+            const o = hbCtx.createOscillator(), g = hbCtx.createGain();
+            o.type = 'sine';
+            const t = hbCtx.currentTime + off;
+            o.frequency.setValueAtTime(f0, t);
+            o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            o.connect(g); g.connect(hbCtx.destination);
+            o.start(t); o.stop(t + dur + 0.02);
+          };
+          thump(0.00, 95, 42, 0.11, 0.18);
+          thump(0.16, 115, 48, 0.13, 0.14);
+          hbHeart.style.transform = 'scale(1.4)';
+          setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 220);
+        }
+        function hbLoop() {
+          if (!hbRunning) return;
+          playLubDub();
+          hbTimer = setTimeout(hbLoop, 1000);
+        }
+        hbBtn.addEventListener('click', () => {
+          hbRunning = !hbRunning;
+          if (hbRunning) {
+            hbLbl.textContent = 'PULSE: ON';
+            hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88] bg-[#00ff88]/20 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
+            hbLoop();
+          } else {
+            clearTimeout(hbTimer);
+            hbLbl.textContent = 'PULSE: OFF';
+            hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88]/45 bg-[#00ff88]/10 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
+          }
         });
 
         // Filter tabs
@@ -1828,11 +1978,46 @@
         if (document.activeElement !== fixedInput) fixedInput.value = data.fixed_amount ?? '';
         const sharesInput = document.getElementById('input-shares-per-trade');
         if (document.activeElement !== sharesInput) sharesInput.value = data.shares_per_trade ?? '';
+        const dllInput = document.getElementById('input-daily-loss-limit');
+        if (document.activeElement !== dllInput) dllInput.value = data.daily_loss_limit ?? '';
+        const dupBtn = document.getElementById('dup-guard-btn');
+        const dupOn = data.duplicate_guard !== false;
+        dupBtn.textContent = dupOn ? 'DUP GUARD: ON' : 'DUP GUARD: OFF';
+        dupBtn.className = dupOn
+          ? 'px-1.5 py-0.5 rounded-[2px] bg-[#00ff88]/15 border border-[#00ff88]/50 text-[#00ff88] text-[8px] font-bold cursor-pointer'
+          : 'px-1.5 py-0.5 rounded-[2px] bg-[#121822] border border-[#2a394a] text-[#6c8294] text-[8px] font-bold cursor-pointer';
+        if (data.tf_stats) {
+          ['15m', '1h', '4h'].forEach(tf => {
+            const st = data.tf_stats[tf] || { orders: 0, wins: 0, pnl: 0 };
+            const wr = st.orders > 0 ? Math.round((st.wins / st.orders) * 100) : 0;
+            const bar = document.getElementById(`tf-bar-${tf}`);
+            const lbl = document.getElementById(`tf-stat-${tf}`);
+            if (bar) bar.style.width = `${wr}%`;
+            if (lbl) lbl.textContent = `${wr}% · ${st.pnl >= 0 ? '+' : '-'}$${Math.abs(Number(st.pnl || 0)).toFixed(0)}`;
+          });
+        }
         const ovBtn = document.getElementById('market-override-btn');
         ovBtn.textContent = state.marketTestOverride ? 'TEST: ON' : 'TEST: OFF';
         ovBtn.className = state.marketTestOverride
           ? 'ml-1 px-1 py-0 rounded-[2px] text-[7.5px] border border-[#f5b041]/70 text-[#f5b041] bg-[#f5b041]/15 cursor-pointer'
           : 'ml-1 px-1 py-0 rounded-[2px] text-[7.5px] border border-[#243444] text-[#6c8294] hover:text-white cursor-pointer';
+
+        // Hidden background voice alerts (no UI clutter)
+        if (Array.isArray(data.logs) && data.logs.length > 0) {
+          const newest = data.logs[data.logs.length - 1];
+          const sigKey = `${newest.ts}|${newest.text}`;
+          if (window._lastVoiceLogKey && window._lastVoiceLogKey !== sigKey) {
+            const txt = newest.text || '';
+            if (txt.includes('WEBHOOK] BUY ') || txt.includes('[SIMULATION] BUY ')) {
+              playEventVoice('BUY');
+            } else if (txt.includes('[PARTIAL TP]') || (txt.includes('[RECYCLED]') && txt.includes('(TP'))) {
+              playEventVoice('TP');
+            } else if (txt.includes('(SL)') || txt.includes('(TRAILING_STOP)')) {
+              playEventVoice('SL');
+            }
+          }
+          window._lastVoiceLogKey = sigKey;
+        }
 
         if (Array.isArray(data.logs)) {
           const box = document.getElementById('exec-console');
