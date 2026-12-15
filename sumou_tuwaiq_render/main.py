@@ -1011,5 +1011,45 @@ def ack_ibkr_command(payload: IbkrAckPayload, request: Request, secret: Optional
     return {"ok": True, "remaining": len(state["ibkr_queue"])}
 
 
+
+import urllib.request
+
+def _fetch_yahoo_live_price(symbol: str) -> Optional[float]:
+    try:
+        sym = symbol.strip().upper().replace(".", "-")
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d&includePrePost=true"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        meta = data.get("chart", {}).get("result", [{}])[0].get("meta", {})
+        px = meta.get("regularMarketPrice") or meta.get("chartPreviousClose")
+        if px is not None and float(px) > 0:
+            return round(float(px), 4)
+    except Exception:
+        return None
+    return None
+
+def _live_quote_loop() -> None:
+    while True:
+        try:
+            if state.get("is_running") and state.get("positions"):
+                symbols = list({str(p.get("symbol") or "").strip().upper() for p in state["positions"] if p.get("symbol")})
+                quotes = {}
+                for sym in symbols[:25]:
+                    px = _fetch_yahoo_live_price(sym)
+                    if px:
+                        quotes[sym] = px
+                if quotes:
+                    for pos in list(state.get("positions", [])):
+                        sym = str(pos.get("symbol") or "").strip().upper()
+                        if sym in quotes:
+                            pos["last_price"] = quotes[sym]
+                            refresh_position_metrics(pos)
+        except Exception:
+            pass
+        time.sleep(6)
+
+threading.Thread(target=_live_quote_loop, daemon=True).start()
+
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
