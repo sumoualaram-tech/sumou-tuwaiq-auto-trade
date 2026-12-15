@@ -3,7 +3,9 @@ import hmac
 import json
 import os
 import random
+import re
 import secrets
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -29,11 +31,22 @@ SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or hashlib.sha256(
 ).hexdigest()
 SESSION_COOKIE_NAME = "sumou_auth"
 
+_save_lock = threading.Lock()
+_save_timer: Optional[threading.Timer] = None
+
+
+def _today_ny() -> str:
+    return datetime.now(NY_TZ).strftime("%Y-%m-%d")
+
 
 def default_state() -> dict:
     return {
         "is_running": True,
         "market_test_override": False,
+        "duplicate_guard": True,
+        "daily_loss_limit": None,
+        "daily_pnl_date": _today_ny(),
+        "daily_realized_pnl": 0.0,
         "starting_capital": 50000.0,
         "total_net_profit": 0.0,
         "total_orders": 0,
@@ -44,15 +57,51 @@ def default_state() -> dict:
         "shares_per_trade": None,
         "username": "",
         "uptime_seconds": 0,
+        "tf_stats": {
+            "15m": {"orders": 0, "wins": 0, "pnl": 0.0},
+            "1h": {"orders": 0, "wins": 0, "pnl": 0.0},
+            "4h": {"orders": 0, "wins": 0, "pnl": 0.0},
+        },
         "verdicts": [],
         "positions": [],
         "ibkr_queue": [],
         "ibkr_bridge": {"connected": False, "last_seen": None, "account": "", "mode": "PAPER"},
         "logs": [
-            {"ts": "INIT", "color": "#00ff88", "text": "[BACKEND] SUMOU TUWAIQ AUTO-TRADE READY · CLEAN SLATE ($0.00 P&L)"},
+            {"ts": "INIT", "color": "#00ff88", "text": "[BACKEND] SUMOU TUWAIQ AUTO-TRADE v5.0 READY · UNLIMITED TARGETS + PARTIAL EXITS"},
             {"ts": "INIT", "color": "#f5b041", "text": "[WEBHOOK] LISTENING AT /webhook/smuboom · MULTI-TIMEFRAME ISOLATION ACTIVE"},
         ],
     }
+
+
+def _write_state_disk(snapshot: str) -> None:
+    try:
+        tmp = STATE_FILE.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(snapshot)
+        tmp.replace(STATE_FILE)
+    except Exception:
+        pass
+
+
+def save_state(st: dict, immediate: bool = False) -> None:
+    global _save_timer
+    try:
+        snapshot = json.dumps(st, ensure_ascii=False, indent=2)
+    except Exception:
+        return
+    if immediate:
+        with _save_lock:
+            if _save_timer is not None:
+                _save_timer.cancel()
+                _save_timer = None
+            _write_state_disk(snapshot)
+        return
+    with _save_lock:
+        if _save_timer is not None:
+            _save_timer.cancel()
+        _save_timer = threading.Timer(0.35, _write_state_disk, args=(snapshot,))
+        _save_timer.daemon = True
+        _save_timer.start()
 
 
 def load_state() -> dict:
@@ -66,21 +115,13 @@ def load_state() -> dict:
         except Exception:
             pass
     st = default_state()
-    save_state(st)
+    save_state(st, immediate=True)
     return st
-
-
-def save_state(st: dict) -> None:
-    try:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(st, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
 
 
 state = load_state()
 
-app = FastAPI(title="SUMOU TUWAIQ AUTO TRADE // SMU|BOOM ENGINE")
+app = FastAPI(title="SUMOU TUWAIQ AUTO TRADE // SMU|BOOM ENGINE v5.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -94,10 +135,39 @@ def fmt_money(val: float) -> str:
     return f"{val:,.2f}"
 
 
+def fmt_px(val: float) -> str:
+    return f"{val:.4f}" if abs(val) < 5 else f"{val:.2f}"
+
+
+def fmt_duration(opened_iso: Optional[str]) -> str:
+    if not opened_iso:
+        return "<1D"
+    try:
+        dt = datetime.fromisoformat(opened_iso)
+        secs = max(0, int((datetime.now(NY_TZ) - dt).total_seconds()))
+        days = secs // 86400
+        if days >= 1:
+            return f"{days}D"
+        hrs = secs // 3600
+        if hrs >= 1:
+            return f"{hrs}H"
+        mins = max(1, secs // 60)
+        return f"{mins}M"
+    except Exception:
+        return "<1D" 
+
+
 def add_log(color: str, text: str) -> None:
     ts = datetime.now(NY_TZ).strftime("%H:%M:%S")
     state["logs"].append({"ts": ts, "color": color, "text": text})
-    state["logs"] = state["logs"][-80:]
+    state["logs"] = state["logs"][-100:]
+
+
+def roll_daily_pnl_if_needed(st: dict) -> None:
+    today = _today_ny()
+    if st.get("daily_pnl_date") != today:
+        st["daily_pnl_date"] = today
+        st["daily_realized_pnl"] = 0.0
 
 
 def make_session_token(username: str) -> str:
@@ -125,9 +195,9 @@ def require_auth(request: Request) -> None:
 
 def get_market_status(st: dict) -> dict:
     now_ny = datetime.now(NY_TZ)
-    weekday_idx = now_ny.weekday()  # 0=Mon .. 4=Fri, 5=Sat, 6=Sun
+    weekday_idx = now_ny.weekday()
     is_weekend = weekday_idx >= 5
-    is_daily_break = now_ny.hour == 17  # 17:00 - 18:00 ET
+    is_daily_break = now_ny.hour == 17
     naturally_open = (not is_weekend) and (not is_daily_break)
     is_open = naturally_open or bool(st.get("market_test_override", False))
 
@@ -144,7 +214,7 @@ def get_market_status(st: dict) -> dict:
         "naturally_open": naturally_open,
         "is_open": is_open,
         "label": label,
-        "et_clock": now_ny.strftime("%H:%M:%S ET (%a)").upper(),
+        "et_clock": now_ny.strftime("%Y-%m-%d · %H:%M:%S ET (%a)").upper(),
     }
 
 
@@ -183,6 +253,71 @@ def compute_trade_allocation(st: dict, price: float) -> tuple[float, float]:
     return round(dollars, 2), shares
 
 
+def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_shares: float) -> float:
+    if remaining_shares <= 0:
+        return 0.0
+    raw = (qty_str or "").strip()
+    if not raw:
+        return remaining_shares
+    if raw.endswith("%"):
+        try:
+            pct = float(raw[:-1].strip())
+            if pct <= 0:
+                return 0.0
+            if pct >= 99.9:
+                return remaining_shares
+            base = total_shares if total_shares > 0 else remaining_shares
+            calc = round(base * (pct / 100.0), 4)
+            return min(remaining_shares, max(0.0, calc))
+        except ValueError:
+            return remaining_shares
+    try:
+        sh = float(raw)
+        if sh <= 0:
+            return 0.0
+        return min(remaining_shares, round(sh, 4))
+    except ValueError:
+        return remaining_shares
+
+
+def refresh_position_metrics(pos: dict) -> None:
+    entry = float(pos.get("entry", 0.0))
+    last_px = float(pos.get("last_price", entry) or entry)
+    rem = float(pos.get("remaining_shares", pos.get("shares", 0.0)))
+    realized = float(pos.get("realized_pnl", 0.0))
+    unrealized = (last_px - entry) * rem if entry > 0 else 0.0
+    total_pnl = realized + unrealized
+    orig_alloc = float(pos.get("initial_allocated", pos.get("allocated", 0.0)))
+    pct = (total_pnl / orig_alloc) * 100.0 if orig_alloc > 0 else (((last_px - entry) / entry) * 100.0 if entry > 0 else 0.0)
+    is_win = total_pnl >= 0
+    sign = "+" if total_pnl >= 0 else "-"
+    chng_val = (last_px - entry) if entry > 0 else 0.0
+    chng_pct = ((last_px - entry) / entry) * 100.0 if entry > 0 else 0.0
+    pos["chng"] = round(chng_val, 4)
+    pos["chngPct"] = round(chng_pct, 2)
+    pos["unrealized_pnl"] = round(unrealized, 2)
+    pos["openDollar"] = f"{sign}${fmt_money(abs(total_pnl))}"
+    pos["profitPct"] = f"{'+' if pct >= 0 else ''}{pct:.2f}%"
+    pos["isWin"] = is_win
+    pos["color"] = "#00ff88" if is_win else "#ff3b5c" 
+
+
+def record_tf_stat(tf_label: str, delta: float, is_win: bool) -> None:
+    tf_key = tf_label if tf_label in ("15m", "1h", "4h") else None
+    if not tf_key:
+        return
+    tf_stats = state.setdefault("tf_stats", {
+        "15m": {"orders": 0, "wins": 0, "pnl": 0.0},
+        "1h": {"orders": 0, "wins": 0, "pnl": 0.0},
+        "4h": {"orders": 0, "wins": 0, "pnl": 0.0},
+    })
+    bucket = tf_stats.setdefault(tf_key, {"orders": 0, "wins": 0, "pnl": 0.0})
+    bucket["orders"] = int(bucket.get("orders", 0)) + 1
+    if is_win:
+        bucket["wins"] = int(bucket.get("wins", 0)) + 1
+    bucket["pnl"] = round(float(bucket.get("pnl", 0.0)) + delta, 2)
+
+
 class LoginPayload(BaseModel):
     username: str = ""
     password: str = ""
@@ -191,6 +326,7 @@ class LoginPayload(BaseModel):
 class TogglePayload(BaseModel):
     is_running: Optional[bool] = None
     market_test_override: Optional[bool] = None
+    duplicate_guard: Optional[bool] = None
 
 
 class ConfigPayload(BaseModel):
@@ -199,6 +335,8 @@ class ConfigPayload(BaseModel):
     size_pct: Optional[float] = None
     fixed_amount: Optional[float] = None
     shares_per_trade: Optional[float] = None
+    daily_loss_limit: Optional[float] = None
+    duplicate_guard: Optional[bool] = None
 
 
 class CredentialsPayload(BaseModel):
@@ -206,8 +344,13 @@ class CredentialsPayload(BaseModel):
     password: str = ""
 
 
+class ClosePositionPayload(BaseModel):
+    ticker: str
+    price: Optional[float] = None
+
+
 class WebhookPayload(BaseModel):
-    action: str = "BUY"  # BUY, TP1..TP8, SL, TRAILING_STOP, CLOSE
+    action: str = "BUY"  # BUY, TP1..TPn, SL, TRAILING_STOP, CLOSE
     ticker: str
     timeframe: Optional[str] = None
     company: Optional[str] = None
@@ -288,6 +431,7 @@ def auth_logout(response: Response):
 @app.get("/api/state")
 def get_state(request: Request):
     require_auth(request)
+    roll_daily_pnl_if_needed(state)
     market = get_market_status(state)
     caps = get_capital_summary(state)
     return {
@@ -316,6 +460,12 @@ def toggle_engine(payload: TogglePayload, request: Request):
             "#f5b041",
             f"[SCHEDULE] TEST OVERRIDE {'ENABLED' if state['market_test_override'] else 'DISABLED'}",
         )
+    if payload.duplicate_guard is not None:
+        state["duplicate_guard"] = payload.duplicate_guard
+        add_log(
+            "#00d8ff",
+            f"[GUARD] DUPLICATE GUARD {'ENABLED' if state['duplicate_guard'] else 'DISABLED'}",
+        )
     save_state(state)
     return get_state(request)
 
@@ -334,13 +484,18 @@ def update_config(payload: ConfigPayload, request: Request):
         state["fixed_amount"] = float(payload.fixed_amount) if (payload.fixed_amount and payload.fixed_amount > 0) else None
     if "shares_per_trade" in payload.model_fields_set:
         state["shares_per_trade"] = float(payload.shares_per_trade) if (payload.shares_per_trade and payload.shares_per_trade > 0) else None
+    if "daily_loss_limit" in payload.model_fields_set:
+        state["daily_loss_limit"] = float(payload.daily_loss_limit) if (payload.daily_loss_limit and payload.daily_loss_limit > 0) else None
+    if "duplicate_guard" in payload.model_fields_set and payload.duplicate_guard is not None:
+        state["duplicate_guard"] = bool(payload.duplicate_guard)
 
     caps = get_capital_summary(state)
+    dll_txt = f" | DAILY LOSS LIMIT: ${fmt_money(state['daily_loss_limit'])}" if state.get("daily_loss_limit") else ""
     add_log(
         "#f5b041",
         f"[CONFIG UPDATED] CAP ${fmt_money(state['starting_capital'])} | MAX TRADES: {state['max_positions'] or 'UNLIMITED'} | "
         f"SIZE: {state['shares_per_trade'] or state['fixed_amount'] or state['size_pct'] or 10} "
-        f"{'SHARES' if state['shares_per_trade'] else '$' if state['fixed_amount'] else '%'} | EQUITY ${fmt_money(caps['current_capital'])}",
+        f"{'SHARES' if state['shares_per_trade'] else '$' if state['fixed_amount'] else '%'}{dll_txt} | EQUITY ${fmt_money(caps['current_capital'])}",
     )
     save_state(state)
     return get_state(request)
@@ -351,6 +506,8 @@ def reset_stats(request: Request):
     require_auth(request)
     keep_running = state.get("is_running", True)
     keep_override = state.get("market_test_override", False)
+    keep_dup = state.get("duplicate_guard", True)
+    keep_dll = state.get("daily_loss_limit", None)
     keep_cap = state.get("starting_capital", 50000.0)
     keep_max = state.get("max_positions", 10)
     keep_pct = state.get("size_pct", 10.0)
@@ -360,6 +517,8 @@ def reset_stats(request: Request):
     fresh = default_state()
     fresh["is_running"] = keep_running
     fresh["market_test_override"] = keep_override
+    fresh["duplicate_guard"] = keep_dup
+    fresh["daily_loss_limit"] = keep_dll
     fresh["starting_capital"] = keep_cap
     fresh["max_positions"] = keep_max
     fresh["size_pct"] = keep_pct
@@ -368,7 +527,7 @@ def reset_stats(request: Request):
     state.clear()
     state.update(fresh)
     add_log("#00d8ff", "[RESET] ALL PREVIOUS PROFITS & TRADES CLEARED — CLEAN SLATE READY")
-    save_state(state)
+    save_state(state, immediate=True)
     return get_state(request)
 
 
@@ -384,13 +543,16 @@ def save_credentials(payload: CredentialsPayload, request: Request):
     return {"status": "ok", "username": user}
 
 
-def close_position_by_ticker(
+def process_exit_event(
     ticker: str,
     exit_price: float,
     reason: str,
+    qty_str: Optional[str] = None,
+    target_num: Optional[int] = None,
     is_win_override: Optional[bool] = None,
     symbol_fallback: Optional[str] = None,
 ) -> dict:
+    roll_daily_pnl_if_needed(state)
     idx = next((i for i, p in enumerate(state["positions"]) if p["ticker"].upper() == ticker.upper()), None)
     if idx is None and symbol_fallback and ticker == symbol_fallback:
         idx = next(
@@ -398,33 +560,77 @@ def close_position_by_ticker(
             None,
         )
     if idx is None:
-        return {"closed": False, "message": f"No open position for {ticker}"}
+        return {"closed": False, "partial": False, "message": f"No open position for {ticker}"}
 
-    pos = state["positions"].pop(idx)
-    entry = float(pos["entry"])
-    allocated = float(pos["allocated"])
+    pos = state["positions"][idx]
+    entry = float(pos.get("entry", 0.0))
+    total_shares = float(pos.get("total_shares", pos.get("shares", 0.0)))
+    rem_shares = float(pos.get("remaining_shares", pos.get("shares", 0.0)))
+    sold_shares = float(pos.get("sold_shares", 0.0))
+    pos["total_shares"] = total_shares
+    pos["last_price"] = round(exit_price, 4)
+
+    # Detect target number if TPn
+    t_num = target_num
+    m_tp = re.match(r"^TP(\d+)$", reason.upper())
+    if m_tp and not t_num:
+        t_num = int(m_tp.group(1))
+    is_tp_event = bool(m_tp) or reason.upper().startswith("TP")
+    is_full_exit = reason.upper() in ("SL", "TRAILING_STOP", "CLOSE", "MANUAL_CLOSE")
+
+    if is_tp_event and t_num and t_num >= 1:
+        targets = pos.setdefault("targets", [False, False, False])
+        while len(targets) < t_num:
+            targets.append(False)
+        targets[t_num - 1] = True
+
+    if is_full_exit:
+        sell_shares = rem_shares
+    else:
+        sell_shares = parse_qty_to_sell(qty_str, rem_shares, total_shares)
+
+    if sell_shares <= 0:
+        refresh_position_metrics(pos)
+        return {"closed": False, "partial": False, "message": f"0 shares to sell for {ticker}"}
+
     pct_change = ((exit_price - entry) / entry) * 100.0 if entry > 0 else 0.0
-    dollar_delta = (allocated * pct_change) / 100.0
+    dollar_delta = (exit_price - entry) * sell_shares if entry > 0 else 0.0
+    freed_principal = entry * sell_shares
+    new_rem = max(0.0, round(rem_shares - sell_shares, 4))
+    new_sold = round(sold_shares + sell_shares, 4)
+
+    pos["remaining_shares"] = new_rem
+    pos["sold_shares"] = new_sold
+    pos["shares"] = new_rem
+    pos["allocated"] = round(max(0.0, float(pos.get("allocated", 0.0)) - freed_principal), 2)
+    pos["realized_pnl"] = round(float(pos.get("realized_pnl", 0.0)) + dollar_delta, 2)
+
+    state["total_net_profit"] = round(float(state.get("total_net_profit", 0.0)) + dollar_delta, 2)
+    state["daily_realized_pnl"] = round(float(state.get("daily_realized_pnl", 0.0)) + dollar_delta, 2)
+
     is_win = is_win_override if is_win_override is not None else (dollar_delta >= 0)
-
-    state["total_orders"] += 1
-    if is_win:
-        state["win_count"] += 1
-    state["total_net_profit"] += dollar_delta
-
     sign = "+" if dollar_delta >= 0 else "-"
     pnl_str = f"{sign}${fmt_money(abs(dollar_delta))}"
     pct_str = f"{'+' if pct_change >= 0 else ''}{pct_change:.2f}%"
     color = "#00ff88" if is_win else "#ff3b5c"
+    qty_tag = f" ({qty_str})" if qty_str and not is_full_exit else ""
 
+    targets_hit_cnt = sum(1 for t in pos.get("targets", []) if t)
+    dur_str = fmt_duration(pos.get("opened_at"))
     state["verdicts"].insert(
         0,
         {
             "company": pos["company"],
             "ticker": pos["ticker"],
             "type": "TP" if is_win else "SL",
-            "entry": f"{entry:.2f}",
-            "exit": f"{exit_price:.2f}",
+            "reason": f"{reason}{qty_tag}",
+            "shares": round(sell_shares, 2),
+            "sold_shares": round(new_sold, 2),
+            "remaining_shares": round(new_rem, 2),
+            "targets_hit": targets_hit_cnt,
+            "duration": dur_str,
+            "entry": fmt_px(entry),
+            "exit": fmt_px(exit_price),
             "pnlDollar": pnl_str,
             "profitPct": pct_str,
             "isWin": is_win,
@@ -433,12 +639,85 @@ def close_position_by_ticker(
     )
     state["verdicts"] = state["verdicts"][:200]
 
-    freed = allocated + dollar_delta
-    add_log(
-        color,
-        f"[RECYCLED] {pos['ticker']} CLOSED ({reason}) @ ${exit_price:.2f} | P&L: {pnl_str} ({pct_str}) → ${fmt_money(freed)} FREED",
-    )
-    return {"closed": True, "pnl": dollar_delta, "pct": pct_change}
+    fully_closed = is_full_exit or new_rem <= 0.0001
+    if fully_closed:
+        state["positions"].pop(idx)
+        total_trade_pnl = float(pos.get("realized_pnl", 0.0))
+        trade_win = is_win_override if is_win_override is not None else (total_trade_pnl >= 0)
+        state["total_orders"] += 1
+        if trade_win:
+            state["win_count"] += 1
+        record_tf_stat(pos.get("timeframe", ""), total_trade_pnl, trade_win)
+        add_log(
+            color,
+            f"[RECYCLED] {pos['ticker']} CLOSED ({reason}) {sell_shares} SH @ ${exit_price:.2f} | P&L: {pnl_str} ({pct_str}) → ${fmt_money(freed_principal + dollar_delta)} FREED",
+        )
+        return {"closed": True, "partial": False, "sold_shares": sell_shares, "remaining_shares": 0.0, "pnl": dollar_delta, "pct": pct_change}
+    else:
+        refresh_position_metrics(pos)
+        add_log(
+            color,
+            f"[PARTIAL TP] {pos['ticker']} {reason}{qty_tag} SOLD {sell_shares} SH @ ${exit_price:.2f} | +{pnl_str} ({pct_str}) | REM {new_rem} SH",
+        )
+        return {"closed": False, "partial": True, "sold_shares": sell_shares, "remaining_shares": new_rem, "pnl": dollar_delta, "pct": pct_change}
+
+
+@app.post("/api/positions/close")
+def manual_close_position(payload: ClosePositionPayload, request: Request):
+    require_auth(request)
+    pos = next((p for p in state["positions"] if p["ticker"].upper() == payload.ticker.upper()), None)
+    if not pos:
+        raise HTTPException(status_code=404, detail=f"Position {payload.ticker} not found")
+    exit_px = payload.price or float(pos.get("last_price") or pos.get("entry") or 0.0)
+    rem = float(pos.get("remaining_shares", pos.get("shares", 0.0)))
+    res = process_exit_event(pos["ticker"], exit_px, "MANUAL_CLOSE", qty_str="100%")
+    if rem > 0:
+        cmd = {
+            "id": str(uuid.uuid4())[:12],
+            "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
+            "action": "CLOSE",
+            "ticker": pos["ticker"],
+            "symbol": pos.get("symbol", pos["ticker"]),
+            "timeframe": pos.get("timeframe", ""),
+            "qty": "100%",
+            "shares": rem,
+            "price": round(exit_px, 4),
+            "outside_rth": True,
+        }
+        state.setdefault("ibkr_queue", []).append(cmd)
+        state["ibkr_queue"] = state["ibkr_queue"][-100:]
+    save_state(state)
+    return {"status": "closed", **res, "state": get_state(request)}
+
+
+@app.post("/api/positions/close_all")
+def manual_close_all(request: Request):
+    require_auth(request)
+    snapshot = list(state["positions"])
+    closed_count = 0
+    for pos in snapshot:
+        exit_px = float(pos.get("last_price") or pos.get("entry") or 0.0)
+        rem = float(pos.get("remaining_shares", pos.get("shares", 0.0)))
+        process_exit_event(pos["ticker"], exit_px, "CLOSE", qty_str="100%")
+        if rem > 0:
+            cmd = {
+                "id": str(uuid.uuid4())[:12],
+                "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
+                "action": "CLOSE",
+                "ticker": pos["ticker"],
+                "symbol": pos.get("symbol", pos["ticker"]),
+                "timeframe": pos.get("timeframe", ""),
+                "qty": "100%",
+                "shares": rem,
+                "price": round(exit_px, 4),
+                "outside_rth": True,
+            }
+            state.setdefault("ibkr_queue", []).append(cmd)
+        closed_count += 1
+    state["ibkr_queue"] = state["ibkr_queue"][-100:]
+    add_log("#ff3b5c", f"[PANIC CLOSE ALL] LIQUIDATED {closed_count} OPEN POSITIONS")
+    save_state(state)
+    return {"status": "closed_all", "count": closed_count, "state": get_state(request)}
 
 
 @app.post("/webhook/smuboom")
@@ -446,6 +725,7 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
     if WEBHOOK_SECRET and not secrets.compare_digest(payload.secret or "", WEBHOOK_SECRET):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
+    roll_daily_pnl_if_needed(state)
     market = get_market_status(state)
     if not state["is_running"]:
         add_log("#ff3b5c", f"[BLOCKED] AUTO-TRADE OFF — IGNORED {payload.action} {payload.ticker}")
@@ -464,6 +744,19 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
     company = payload.company or symbol
 
     if action == "BUY":
+        if state.get("duplicate_guard", True):
+            dup = next((p for p in state["positions"] if p["ticker"].upper() == pos_key.upper()), None)
+            if dup:
+                add_log("#f5b041", f"[DUPLICATE GUARD] {pos_key} ALREADY OPEN — SKIPPED")
+                save_state(state)
+                return {"status": "skipped", "reason": "duplicate_position", "ticker": pos_key}
+
+        dll = state.get("daily_loss_limit")
+        if dll is not None and float(dll) > 0 and float(state.get("daily_realized_pnl", 0.0)) <= -float(dll):
+            add_log("#ff3b5c", f"[DAILY LOSS LIMIT] ${fmt_money(abs(state['daily_realized_pnl']))} >= ${fmt_money(float(dll))} — {pos_key} BLOCKED")
+            save_state(state)
+            return {"status": "blocked", "reason": "daily_loss_limit_reached"}
+
         max_pos = int(state.get("max_positions") or 0)
         if max_pos > 0 and len(state["positions"]) >= max_pos:
             add_log("#ff3b5c", f"[MAX TRADES REACHED] {pos_key} SKIPPED ({len(state['positions'])}/{max_pos} OPEN)")
@@ -481,10 +774,10 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         if payload.price > 0 and allocated < desired:
             shares = round(allocated / payload.price, 4)
 
-        tp1 = payload.tp1 or round(payload.price * 1.025, 2)
-        tp2 = payload.tp2 or round(payload.price * 1.055, 2)
-        tp3 = payload.tp3 or round(payload.price * 1.085, 2)
-        sl = payload.sl or payload.trailing_stop or round(payload.price * 0.985, 2)
+        tp1 = payload.tp1 or round(payload.price * 1.025, 4)
+        tp2 = payload.tp2 or round(payload.price * 1.055, 4)
+        tp3 = payload.tp3 or round(payload.price * 1.085, 4)
+        sl = payload.sl or payload.trailing_stop or round(payload.price * 0.985, 4)
 
         state["positions"].insert(
             0,
@@ -493,13 +786,23 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
                 "ticker": pos_key,
                 "symbol": symbol,
                 "timeframe": tf_label,
-                "entry": round(payload.price, 2),
+                "opened_at": datetime.now(NY_TZ).isoformat(),
+                "entry": round(payload.price, 4),
+                "last_price": round(payload.price, 4),
+                "chng": 0.0,
+                "chngPct": 0.0,
                 "tp1": tp1,
                 "tp2": tp2,
                 "tp3": tp3,
                 "sl": sl,
+                "total_shares": shares,
+                "sold_shares": 0.0,
+                "remaining_shares": shares,
                 "shares": shares,
+                "initial_allocated": round(allocated, 2),
                 "allocated": round(allocated, 2),
+                "realized_pnl": 0.0,
+                "unrealized_pnl": 0.0,
                 "targets": [False, False, False],
                 "openDollar": "+$0.00",
                 "profitPct": "+0.00%",
@@ -519,7 +822,7 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             "symbol": symbol,
             "timeframe": tf_label,
             "shares": shares,
-            "price": round(payload.price, 2),
+            "price": round(payload.price, 4),
             "sl": sl,
             "tp1": tp1,
             "tp2": tp2,
@@ -538,7 +841,14 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             "allocated": allocated,
         }
 
-    res = close_position_by_ticker(pos_key, payload.price, action, symbol_fallback=symbol)
+    res = process_exit_event(
+        pos_key,
+        payload.price,
+        action,
+        qty_str=payload.qty,
+        target_num=payload.target_num,
+        symbol_fallback=symbol,
+    )
     cmd = {
         "id": str(uuid.uuid4())[:12],
         "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
@@ -548,7 +858,7 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         "timeframe": tf_label,
         "qty": payload.qty or "",
         "target_num": payload.target_num,
-        "price": round(payload.price, 2),
+        "price": round(payload.price, 4),
         "outside_rth": True,
     }
     state.setdefault("ibkr_queue", []).append(cmd)
@@ -602,13 +912,23 @@ def simulate_signal(request: Request):
                 "ticker": pos_key,
                 "symbol": symbol,
                 "timeframe": tf_choice,
+                "opened_at": datetime.now(NY_TZ).isoformat(),
                 "entry": entry,
+                "last_price": entry,
+                "chng": 0.0,
+                "chngPct": 0.0,
                 "tp1": tp1,
                 "tp2": tp2,
                 "tp3": tp3,
                 "sl": sl,
+                "total_shares": shares,
+                "sold_shares": 0.0,
+                "remaining_shares": shares,
                 "shares": shares,
+                "initial_allocated": round(allocated, 2),
                 "allocated": round(allocated, 2),
+                "realized_pnl": 0.0,
+                "unrealized_pnl": 0.0,
                 "targets": [False, False, False],
                 "openDollar": "+$0.00",
                 "profitPct": "+0.00%",
@@ -620,15 +940,18 @@ def simulate_signal(request: Request):
     elif state["positions"]:
         target_pos = random.choice(state["positions"])
         is_win = random.random() > 0.22
-        mult = random.uniform(1.02, 1.07) if is_win else random.uniform(0.975, 0.992)
-        exit_p = round(float(target_pos["entry"]) * mult, 2)
-        close_position_by_ticker(target_pos["ticker"], exit_p, "TP1" if is_win else "SL", is_win_override=is_win)
+        if is_win:
+            hit_count = sum(1 for t in target_pos.get("targets", []) if t) + 1
+            exit_p = round(float(target_pos["entry"]) * (1.025 * hit_count), 2)
+            process_exit_event(target_pos["ticker"], exit_p, f"TP{hit_count}", qty_str="25%", target_num=hit_count, is_win_override=True)
+        else:
+            exit_p = round(float(target_pos["entry"]) * 0.982, 2)
+            process_exit_event(target_pos["ticker"], exit_p, "SL", qty_str="100%", is_win_override=False)
     else:
         add_log("#ff3b5c", f"[SIMULATION SKIPPED] MAX TRADES ({max_pos}) OR INSUFFICIENT CAPITAL")
 
     save_state(state)
     return get_state(request)
-
 
 
 class IbkrAckPayload(BaseModel):
