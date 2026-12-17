@@ -272,6 +272,7 @@
           <span id="pulse-heart-icon" class="inline-block transition-transform duration-150">💚</span>
           <span id="pulse-sound-label">PULSE: OFF</span>
         </button>
+        <button id="test-voice-btn" type="button" title="Test Arabic Voice Alert" class="px-1.5 py-0.5 rounded-[2px] border border-[#00d8ff]/45 bg-[#00d8ff]/10 text-[#00d8ff] text-[8.5px] font-bold cursor-pointer hover:bg-[#00d8ff]/20">🔊</button>
         <span id="et-clock" class="text-[9.5px] font-bold text-slate-200 tracking-wider">--:--:-- ET</span>
       </div>
     </div>
@@ -434,23 +435,23 @@
           </div>
           <div class="flex-1 p-2 flex items-stretch gap-2">
             <div class="w-4 rounded-[2px] overflow-hidden flex flex-col border border-[#17222d] bg-[#07090d] shrink-0">
-              <div class="bg-[#00ff88] w-full" style="height: 79.2%" title="Profitable 79.2%"></div>
-              <div class="bg-[#f5b041] w-full" style="height: 14.3%" title="Breakeven/Active 14.3%"></div>
-              <div class="bg-[#ff3b5c] w-full" style="height: 6.5%" title="Stop Loss 6.5%"></div>
+              <div id="acc-bar-win" class="bg-[#00ff88] w-full" style="height: 0%" title="Profitable"></div>
+              <div id="acc-bar-be" class="bg-[#f5b041] w-full" style="height: 0%" title="Breakeven/Active"></div>
+              <div id="acc-bar-loss" class="bg-[#ff3b5c] w-full" style="height: 0%" title="Stop Loss"></div>
             </div>
 
             <div class="flex-1 flex flex-col justify-between text-[8.5px]">
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">PROFITABLE TRADES</div>
-                <div class="text-[#00ff88] font-bold text-[12px] leading-tight">79.2%</div>
+                <div id="acc-win-rate" class="text-[#00ff88] font-bold text-[12px] leading-tight">0.0%</div>
               </div>
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">PROFIT FACTOR</div>
-                <div class="text-[#f5b041] font-bold text-[12px] leading-tight">3.48x</div>
+                <div id="acc-profit-factor" class="text-[#f5b041] font-bold text-[12px] leading-tight">0.00x</div>
               </div>
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">MAX DRAWDOWN</div>
-                <div class="text-[#ff3b5c] font-bold text-[12px] leading-tight">-2.14%</div>
+                <div id="acc-max-dd" class="text-[#ff3b5c] font-bold text-[12px] leading-tight">0.00%</div>
               </div>
               <div class="pt-1 border-t border-[#17222d] space-y-1">
                 <div class="flex items-center gap-1">
@@ -1372,22 +1373,43 @@
         });
         ctx.globalAlpha = 1;
 
+        const hbVal = window._hbPulseBoost || 0;
+        window._hbPulseBoost = hbVal * 0.87;
+        const hubR = 34 + hbVal * 6.5;
+        const hubColor = (state.isRunning && state.isMarketOpen) ? '#00ff88' : '#ff3b5c';
+
+        if (hbVal > 0.03) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, hubR + 5 + hbVal * 6, 0, Math.PI * 2);
+          ctx.strokeStyle = hubColor;
+          ctx.globalAlpha = hbVal * 0.45;
+          ctx.lineWidth = 2 + hbVal * 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
         ctx.beginPath();
-        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
         ctx.fillStyle = '#07090d';
         ctx.fill();
-        ctx.strokeStyle = (state.isRunning && state.isMarketOpen) ? '#00ff88' : '#ff3b5c';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = hubColor;
+        ctx.lineWidth = 2.4 + hbVal * 1.4;
         ctx.stroke();
 
+        ctx.save();
+        ctx.translate(cx, cy);
+        const txtScale = 1 + hbVal * 0.10;
+        ctx.scale(txtScale, txtScale);
         ctx.fillStyle = '#f5b041';
         ctx.font = 'bold 13px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('SUMOU', cx, cy - 7);
+        ctx.fillText('SUMOU', 0, -7);
         ctx.fillStyle = '#00ff88';
         ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
-        ctx.fillText('IBKR', cx, cy + 8);
+        ctx.fillText('IBKR', 0, 8);
+        ctx.restore();
 
         for (let i = state.shockwaves.length - 1; i >= 0; i--) {
           const sw = state.shockwaves[i];
@@ -1828,66 +1850,123 @@
           pushConsoleLine({ color: '#00ff88', text: `[AUTH] ACCOUNT CREDENTIALS SET FOR USER "${user}"` });
         });
 
-        // Hidden Background Arabic Voice Alerts (BUY / TP / SL)
-        const eventVoices = {
-          BUY: new Audio('/static/sounds/buy_arhab.wav'),
-          TP: new Audio('/static/sounds/tp_kafu.wav'),
-          SL: new Audio('/static/sounds/sl_absher.wav')
+        // Unified Audio Engine (Shared AudioContext for Heartbeat + Arabic BUY/TP/SL Voices)
+        const voiceUrls = {
+          BUY: '/static/sounds/buy_arhab.wav',
+          TP: '/static/sounds/tp_kafu.wav',
+          SL: '/static/sounds/sl_absher.wav'
         };
-        Object.values(eventVoices).forEach(a => { a.preload = 'auto'; a.volume = 0.9; });
-        let audioUnlocked = false;
-        document.addEventListener('click', () => {
-          if (audioUnlocked) return;
-          audioUnlocked = true;
-          Object.values(eventVoices).forEach(a => {
-            a.muted = true;
-            a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; });
-          });
-        }, { once: true });
-        function playEventVoice(kind) {
-          const a = eventVoices[kind];
-          if (!a) return;
-          try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) {}
+        let sharedAudioCtx = null;
+        const voiceBuffers = {};
+        function ensureSharedAudioCtx() {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!sharedAudioCtx && Ctx) sharedAudioCtx = new Ctx();
+          if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+          return sharedAudioCtx;
         }
+        async function preloadVoiceBuffers() {
+          const ctx = ensureSharedAudioCtx();
+          if (!ctx) return;
+          for (const [k, url] of Object.entries(voiceUrls)) {
+            if (voiceBuffers[k]) continue;
+            try {
+              const r = await fetch(url);
+              if (!r.ok) continue;
+              const arr = await r.arrayBuffer();
+              voiceBuffers[k] = await ctx.decodeAudioData(arr);
+            } catch (e) {}
+          }
+        }
+        function unlockAudioOnce() {
+          ensureSharedAudioCtx();
+          preloadVoiceBuffers();
+        }
+        document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+        document.addEventListener('click', unlockAudioOnce, { passive: true });
+        async function playEventVoice(kind) {
+          const url = voiceUrls[kind];
+          if (!url) return;
+          try {
+            const ctx = ensureSharedAudioCtx();
+            if (ctx) {
+              if (!voiceBuffers[kind]) await preloadVoiceBuffers();
+              if (voiceBuffers[kind]) {
+                if (ctx.state === 'suspended') await ctx.resume();
+                const src = ctx.createBufferSource();
+                src.buffer = voiceBuffers[kind];
+                const gain = ctx.createGain();
+                gain.gain.value = 1.9;
+                const comp = ctx.createDynamicsCompressor();
+                src.connect(gain);
+                gain.connect(comp);
+                comp.connect(ctx.destination);
+                src.start(0);
+                return;
+              }
+            }
+          } catch (e) {
+            pushConsoleLine({ color: '#ff3b5c', text: `[VOICE ERR] ${kind}: ${e.message || e}` });
+          }
+          try {
+            const a = new Audio(url);
+            a.volume = 1.0;
+            await a.play();
+          } catch (e) {
+            pushConsoleLine({ color: '#ff3b5c', text: `[VOICE BLOCKED] ${kind}: ${e.message || e}` });
+          }
+        }
+        document.getElementById('test-voice-btn').addEventListener('click', () => {
+          unlockAudioOnce();
+          playEventVoice('BUY');
+        });
 
-        // Continuous Green Heartbeat Pulse Sound (60 BPM Lub-Dub)
-        let hbCtx = null, hbTimer = null, hbRunning = false;
+        // Soft Organic Lub-Dub Heartbeat (Sound + SUMOU IBKR Radar Visual Pulse)
+        let hbRunning = false;
         const hbBtn = document.getElementById('pulse-sound-btn');
         const hbHeart = document.getElementById('pulse-heart-icon');
         const hbLbl = document.getElementById('pulse-sound-label');
-        function playLubDub() {
-          if (!hbCtx) hbCtx = new (window.AudioContext || window.webkitAudioContext)();
-          if (hbCtx.state === 'suspended') hbCtx.resume();
+        function triggerVisualBeat() {
+          window._hbPulseBoost = 1.0;
+          if (hbHeart) {
+            hbHeart.style.transform = 'scale(1.38)';
+            setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 180);
+          }
+          setTimeout(() => { window._hbPulseBoost = 0.72; }, 165);
+        }
+        function playLubDubSound() {
+          const ctx = ensureSharedAudioCtx();
+          if (!ctx) return;
           const thump = (off, f0, f1, dur, vol) => {
-            const o = hbCtx.createOscillator(), g = hbCtx.createGain();
+            const o = ctx.createOscillator();
+            const lp = ctx.createBiquadFilter();
+            const g = ctx.createGain();
             o.type = 'sine';
-            const t = hbCtx.currentTime + off;
+            lp.type = 'lowpass';
+            lp.frequency.value = 240;
+            const t = ctx.currentTime + off;
             o.frequency.setValueAtTime(f0, t);
             o.frequency.exponentialRampToValueAtTime(f1, t + dur);
             g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
             g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-            o.connect(g); g.connect(hbCtx.destination);
-            o.start(t); o.stop(t + dur + 0.02);
+            o.connect(lp); lp.connect(g); g.connect(ctx.destination);
+            o.start(t); o.stop(t + dur + 0.03);
           };
-          thump(0.00, 95, 42, 0.11, 0.18);
-          thump(0.16, 115, 48, 0.13, 0.14);
-          hbHeart.style.transform = 'scale(1.4)';
-          setTimeout(() => { hbHeart.style.transform = 'scale(1)'; }, 220);
+          thump(0.00, 145, 55, 0.14, 0.34);
+          thump(0.165, 175, 65, 0.15, 0.24);
         }
-        function hbLoop() {
-          if (!hbRunning) return;
-          playLubDub();
-          hbTimer = setTimeout(hbLoop, 1000);
-        }
+        setInterval(() => {
+          triggerVisualBeat();
+          if (hbRunning) playLubDubSound();
+        }, 1000);
         hbBtn.addEventListener('click', () => {
           hbRunning = !hbRunning;
           if (hbRunning) {
+            unlockAudioOnce();
             hbLbl.textContent = 'PULSE: ON';
             hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88] bg-[#00ff88]/20 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
-            hbLoop();
+            playLubDubSound();
           } else {
-            clearTimeout(hbTimer);
             hbLbl.textContent = 'PULSE: OFF';
             hbBtn.className = 'flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[#00ff88]/45 bg-[#00ff88]/10 text-[#00ff88] text-[8.5px] font-bold cursor-pointer';
           }
@@ -1963,8 +2042,26 @@
         state.marketTestOverride = Boolean(data.market_test_override);
         state.startingCapital = Number(data.starting_capital);
         state.totalNetProfit = Number(data.total_net_profit);
-        state.totalOrders = Number(data.total_orders);
-        state.winCount = Number(data.win_count);
+        if (data.execution_stats && Number(data.execution_stats.total_exits || 0) > 0) {
+          const es = data.execution_stats;
+          state.totalOrders = Number(es.total_exits);
+          state.winCount = Number(es.winning_exits);
+          const bW = document.getElementById('acc-bar-win');
+          const bB = document.getElementById('acc-bar-be');
+          const bL = document.getElementById('acc-bar-loss');
+          if (bW) { bW.style.height = `${es.win_rate}%`; bW.title = `Profitable ${es.win_rate}%`; }
+          if (bB) { bB.style.height = `${es.be_rate}%`; bB.title = `Breakeven ${es.be_rate}%`; }
+          if (bL) { bL.style.height = `${es.loss_rate}%`; bL.title = `Stop Loss ${es.loss_rate}%`; }
+          const wrEl = document.getElementById('acc-win-rate');
+          const pfEl = document.getElementById('acc-profit-factor');
+          const ddEl = document.getElementById('acc-max-dd');
+          if (wrEl) wrEl.textContent = `${Number(es.win_rate).toFixed(1)}%`;
+          if (pfEl) pfEl.textContent = `${Number(es.profit_factor).toFixed(2)}x`;
+          if (ddEl) ddEl.textContent = `${Number(es.max_drawdown).toFixed(2)}%`;
+        } else {
+          state.totalOrders = Number(data.total_orders);
+          state.winCount = Number(data.win_count);
+        }
         if (Array.isArray(data.verdicts)) state.verdicts = data.verdicts;
         if (Array.isArray(data.positions)) state.positions = data.positions;
 
@@ -2004,19 +2101,29 @@
 
         // Hidden background voice alerts (no UI clutter)
         if (Array.isArray(data.logs) && data.logs.length > 0) {
-          const newest = data.logs[data.logs.length - 1];
-          const sigKey = `${newest.ts}|${newest.text}`;
-          if (window._lastVoiceLogKey && window._lastVoiceLogKey !== sigKey) {
-            const txt = newest.text || '';
-            if (txt.includes('WEBHOOK] BUY ') || txt.includes('[SIMULATION] BUY ')) {
-              playEventVoice('BUY');
-            } else if (txt.includes('[PARTIAL TP]') || (txt.includes('[RECYCLED]') && txt.includes('(TP'))) {
-              playEventVoice('TP');
-            } else if (txt.includes('(SL)') || txt.includes('(TRAILING_STOP)')) {
-              playEventVoice('SL');
+          if (!window._voiceLogInitialized) {
+            window._voiceLogInitialized = true;
+            window._seenVoiceLogKeys = new Set(data.logs.map(l => `${l.ts}|${l.text}`));
+          } else {
+            const newLogs = data.logs.filter(l => !window._seenVoiceLogKeys.has(`${l.ts}|${l.text}`));
+            newLogs.forEach(l => window._seenVoiceLogKeys.add(`${l.ts}|${l.text}`));
+            if (window._seenVoiceLogKeys.size > 300) {
+              window._seenVoiceLogKeys = new Set(data.logs.map(l => `${l.ts}|${l.text}`));
+            }
+            for (const l of newLogs) {
+              const txt = l.text || '';
+              if (txt.includes('WEBHOOK] BUY ') || txt.includes('[SIMULATION] BUY ')) {
+                playEventVoice('BUY');
+                break;
+              } else if (txt.includes('[PARTIAL TP]') || (txt.includes('[RECYCLED]') && txt.includes('(TP'))) {
+                playEventVoice('TP');
+                break;
+              } else if (txt.includes('(SL)') || txt.includes('(TRAILING_STOP)')) {
+                playEventVoice('SL');
+                break;
+              }
             }
           }
-          window._lastVoiceLogKey = sigKey;
         }
 
         if (Array.isArray(data.logs)) {
