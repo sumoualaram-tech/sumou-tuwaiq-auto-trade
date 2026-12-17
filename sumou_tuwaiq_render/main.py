@@ -253,7 +253,7 @@ def compute_trade_allocation(st: dict, price: float) -> tuple[float, float]:
     return round(dollars, 2), shares
 
 
-def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_shares: float) -> float:
+def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_shares: float, qty_mode: Optional[str] = None) -> float:
     if remaining_shares <= 0:
         return 0.0
     raw = (qty_str or "").strip()
@@ -266,7 +266,8 @@ def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_sha
                 return 0.0
             if pct >= 99.9:
                 return remaining_shares
-            base = total_shares if total_shares > 0 else remaining_shares
+            use_remaining = (qty_mode or "").strip().lower() == "remaining"
+            base = remaining_shares if use_remaining else (total_shares if total_shares > 0 else remaining_shares)
             calc = round(base * (pct / 100.0), 4)
             return min(remaining_shares, max(0.0, calc))
         except ValueError:
@@ -361,6 +362,7 @@ class WebhookPayload(BaseModel):
     sl: Optional[float] = None
     trailing_stop: Optional[float] = None
     qty: Optional[str] = None
+    qty_mode: Optional[str] = None
     target_num: Optional[int] = None
     net_pnl_pct: Optional[float] = None
     secret: Optional[str] = None
@@ -551,6 +553,7 @@ def process_exit_event(
     target_num: Optional[int] = None,
     is_win_override: Optional[bool] = None,
     symbol_fallback: Optional[str] = None,
+    qty_mode: Optional[str] = None,
 ) -> dict:
     roll_daily_pnl_if_needed(state)
     idx = next((i for i, p in enumerate(state["positions"]) if p["ticker"].upper() == ticker.upper()), None)
@@ -587,7 +590,7 @@ def process_exit_event(
     if is_full_exit:
         sell_shares = rem_shares
     else:
-        sell_shares = parse_qty_to_sell(qty_str, rem_shares, total_shares)
+        sell_shares = parse_qty_to_sell(qty_str, rem_shares, total_shares, qty_mode=qty_mode)
 
     if sell_shares <= 0:
         refresh_position_metrics(pos)
@@ -848,6 +851,7 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         qty_str=payload.qty,
         target_num=payload.target_num,
         symbol_fallback=symbol,
+        qty_mode=payload.qty_mode,
     )
     cmd = {
         "id": str(uuid.uuid4())[:12],
