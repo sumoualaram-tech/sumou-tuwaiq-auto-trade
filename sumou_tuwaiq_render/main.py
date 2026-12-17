@@ -49,6 +49,7 @@ def default_state() -> dict:
         "daily_realized_pnl": 0.0,
         "starting_capital": 50000.0,
         "total_net_profit": 0.0,
+    "total_commissions": 0.0,
         "total_orders": 0,
         "win_count": 0,
         "max_positions": 10,
@@ -226,6 +227,73 @@ def get_capital_summary(st: dict) -> dict:
         "current_capital": round(current_cap, 2),
         "allocated_capital": round(allocated, 2),
         "available_capital": round(available, 2),
+    }
+
+
+def _parse_money_str(val: str) -> float:
+    try:
+        s = str(val or "").replace("$", "").replace(",", "").replace("+", "").strip()
+        return float(s) if s else 0.0
+    except Exception:
+        return 0.0
+
+
+def estimate_ibkr_commission(shares: float, price: float) -> float:
+    """Standard IBKR Pro fixed US stock estimate: $0.005/sh, min $1.00, max 1% of trade value."""
+    if shares <= 0 or price <= 0:
+        return 0.0
+    trade_val = shares * price
+    return round(min(trade_val * 0.01, max(1.0, shares * 0.005)), 2)
+
+
+def compute_execution_stats(st: dict) -> dict:
+    verdicts = list(st.get("verdicts", []))
+    start_cap = float(st.get("starting_capital", 100000.0) or 100000.0)
+    gross_profit = 0.0
+    gross_loss = 0.0
+    wins = 0
+    losses = 0
+
+    # Walk oldest -> newest for drawdown curve
+    eq = start_cap
+    peak = start_cap
+    max_dd_pct = 0.0
+    for v in reversed(verdicts):
+        pnl = _parse_money_str(v.get("pnlDollar", "0"))
+        if pnl > 0:
+            wins += 1
+            gross_profit += pnl
+        elif pnl < 0:
+            losses += 1
+            gross_loss += abs(pnl)
+        eq += pnl
+        if eq > peak:
+            peak = eq
+        if peak > 0:
+            dd = ((eq - peak) / peak) * 100.0
+            if dd < max_dd_pct:
+                max_dd_pct = dd
+
+    total_exits = wins + losses
+    win_rate = round((wins / total_exits) * 100.0, 1) if total_exits > 0 else 0.0
+    loss_rate = round((losses / total_exits) * 100.0, 1) if total_exits > 0 else 0.0
+    be_rate = round(max(0.0, 100.0 - win_rate - loss_rate), 1) if total_exits > 0 else 0.0
+    pf = round(gross_profit / gross_loss, 2) if gross_loss > 0 else (9.99 if gross_profit > 0 else 0.0)
+    est_comm = round(float(st.get("total_commissions", 0.0) or 0.0), 2)
+    net_after_comm = round(float(st.get("total_net_profit", 0.0) or 0.0) - est_comm, 2)
+    return {
+        "total_exits": total_exits,
+        "winning_exits": wins,
+        "losing_exits": losses,
+        "win_rate": win_rate,
+        "loss_rate": loss_rate,
+        "be_rate": be_rate,
+        "profit_factor": pf,
+        "max_drawdown": round(max_dd_pct, 2),
+        "gross_profit": round(gross_profit, 2),
+        "gross_loss": round(gross_loss, 2),
+        "total_commissions": est_comm,
+        "net_after_commissions": net_after_comm,
     }
 
 
@@ -436,9 +504,11 @@ def get_state(request: Request):
     roll_daily_pnl_if_needed(state)
     market = get_market_status(state)
     caps = get_capital_summary(state)
+    exec_stats = compute_execution_stats(state)
     return {
         **state,
         "market": market,
+        "execution_stats": exec_stats,
         "auth_required": bool(DASHBOARD_PASSWORD),
         "webhook_secret_enabled": bool(WEBHOOK_SECRET),
         **caps,
@@ -598,10 +668,20 @@ def process_exit_event(
 
     pct_change = ((exit_price - entry) / entry) * 100.0 if entry > 0 else 0.0
     dollar_delta = (exit_price - entry) * sell_shares if entry > 0 else 0.0
+    est_comm = estimate_ibkr_commission(sell_shares, exit_price)
     freed_principal = entry * sell_shares
     new_rem = max(0.0, round(rem_shares - sell_shares, 4))
     new_sold = round(sold_shares + sell_shares, 4)
 
+    prev_exit_val = float(pos.get("exit_value_sum", 0.0) or 0.0)
+    prev_exit_sh = float(pos.get("exit_shares_sum", 0.0) or 0.0)
+    new_exit_val = prev_exit_val + (exit_price * sell_shares)
+    new_exit_sh = prev_exit_sh + sell_shares
+    avg_exit_px = (new_exit_val / new_exit_sh) if new_exit_sh > 0 else exit_price
+
+    pos["exit_value_sum"] = round(new_exit_val, 4)
+    pos["exit_shares_sum"] = round(new_exit_sh, 4)
+    pos["commissions"] = round(float(pos.get("commissions", 0.0) or 0.0) + est_comm, 2)
     pos["remaining_shares"] = new_rem
     pos["sold_shares"] = new_sold
     pos["shares"] = new_rem
@@ -609,6 +689,7 @@ def process_exit_event(
     pos["realized_pnl"] = round(float(pos.get("realized_pnl", 0.0)) + dollar_delta, 2)
 
     state["total_net_profit"] = round(float(state.get("total_net_profit", 0.0)) + dollar_delta, 2)
+    state["total_commissions"] = round(float(state.get("total_commissions", 0.0) or 0.0) + est_comm, 2)
     state["daily_realized_pnl"] = round(float(state.get("daily_realized_pnl", 0.0)) + dollar_delta, 2)
 
     is_win = is_win_override if is_win_override is not None else (dollar_delta >= 0)
@@ -634,6 +715,9 @@ def process_exit_event(
             "duration": dur_str,
             "entry": fmt_px(entry),
             "exit": fmt_px(exit_price),
+            "avgExit": fmt_px(avg_exit_px),
+            "tradeTotalPnl": round(float(pos.get("realized_pnl", 0.0)), 2),
+            "commission": est_comm,
             "pnlDollar": pnl_str,
             "profitPct": pct_str,
             "isWin": is_win,
@@ -646,7 +730,7 @@ def process_exit_event(
     if fully_closed:
         state["positions"].pop(idx)
         total_trade_pnl = float(pos.get("realized_pnl", 0.0))
-        trade_win = is_win_override if is_win_override is not None else (total_trade_pnl >= 0)
+        trade_win = total_trade_pnl >= 0
         state["total_orders"] += 1
         if trade_win:
             state["win_count"] += 1
