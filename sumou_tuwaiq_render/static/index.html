@@ -435,23 +435,23 @@
           </div>
           <div class="flex-1 p-2 flex items-stretch gap-2">
             <div class="w-4 rounded-[2px] overflow-hidden flex flex-col border border-[#17222d] bg-[#07090d] shrink-0">
-              <div class="bg-[#00ff88] w-full" style="height: 79.2%" title="Profitable 79.2%"></div>
-              <div class="bg-[#f5b041] w-full" style="height: 14.3%" title="Breakeven/Active 14.3%"></div>
-              <div class="bg-[#ff3b5c] w-full" style="height: 6.5%" title="Stop Loss 6.5%"></div>
+              <div id="acc-bar-win" class="bg-[#00ff88] w-full" style="height: 0%" title="Profitable"></div>
+              <div id="acc-bar-be" class="bg-[#f5b041] w-full" style="height: 0%" title="Breakeven/Active"></div>
+              <div id="acc-bar-loss" class="bg-[#ff3b5c] w-full" style="height: 0%" title="Stop Loss"></div>
             </div>
 
             <div class="flex-1 flex flex-col justify-between text-[8.5px]">
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">PROFITABLE TRADES</div>
-                <div class="text-[#00ff88] font-bold text-[12px] leading-tight">79.2%</div>
+                <div id="acc-win-rate" class="text-[#00ff88] font-bold text-[12px] leading-tight">0.0%</div>
               </div>
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">PROFIT FACTOR</div>
-                <div class="text-[#f5b041] font-bold text-[12px] leading-tight">3.48x</div>
+                <div id="acc-profit-factor" class="text-[#f5b041] font-bold text-[12px] leading-tight">0.00x</div>
               </div>
               <div>
                 <div class="text-[#6c8294] text-[7.5px] tracking-wider">MAX DRAWDOWN</div>
-                <div class="text-[#ff3b5c] font-bold text-[12px] leading-tight">-2.14%</div>
+                <div id="acc-max-dd" class="text-[#ff3b5c] font-bold text-[12px] leading-tight">0.00%</div>
               </div>
               <div class="pt-1 border-t border-[#17222d] space-y-1">
                 <div class="flex items-center gap-1">
@@ -2042,8 +2042,26 @@
         state.marketTestOverride = Boolean(data.market_test_override);
         state.startingCapital = Number(data.starting_capital);
         state.totalNetProfit = Number(data.total_net_profit);
-        state.totalOrders = Number(data.total_orders);
-        state.winCount = Number(data.win_count);
+        if (data.execution_stats && Number(data.execution_stats.total_exits || 0) > 0) {
+          const es = data.execution_stats;
+          state.totalOrders = Number(es.total_exits);
+          state.winCount = Number(es.winning_exits);
+          const bW = document.getElementById('acc-bar-win');
+          const bB = document.getElementById('acc-bar-be');
+          const bL = document.getElementById('acc-bar-loss');
+          if (bW) { bW.style.height = `${es.win_rate}%`; bW.title = `Profitable ${es.win_rate}%`; }
+          if (bB) { bB.style.height = `${es.be_rate}%`; bB.title = `Breakeven ${es.be_rate}%`; }
+          if (bL) { bL.style.height = `${es.loss_rate}%`; bL.title = `Stop Loss ${es.loss_rate}%`; }
+          const wrEl = document.getElementById('acc-win-rate');
+          const pfEl = document.getElementById('acc-profit-factor');
+          const ddEl = document.getElementById('acc-max-dd');
+          if (wrEl) wrEl.textContent = `${Number(es.win_rate).toFixed(1)}%`;
+          if (pfEl) pfEl.textContent = `${Number(es.profit_factor).toFixed(2)}x`;
+          if (ddEl) ddEl.textContent = `${Number(es.max_drawdown).toFixed(2)}%`;
+        } else {
+          state.totalOrders = Number(data.total_orders);
+          state.winCount = Number(data.win_count);
+        }
         if (Array.isArray(data.verdicts)) state.verdicts = data.verdicts;
         if (Array.isArray(data.positions)) state.positions = data.positions;
 
