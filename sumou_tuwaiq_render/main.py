@@ -221,11 +221,30 @@ def get_market_status(st: dict) -> dict:
 
 
 def get_capital_summary(st: dict) -> dict:
-    current_cap = float(st["starting_capital"]) + float(st["total_net_profit"])
-    allocated = sum(float(p.get("allocated", 0.0)) for p in st["positions"])
-    available = max(0.0, current_cap - allocated)
+    start_cap = float(st.get("starting_capital", 100000.0) or 100000.0)
+    realized_total = float(st.get("total_net_profit", 0.0) or 0.0)
+    unrealized_total = 0.0
+    allocated = 0.0
+    for p in st.get("positions", []):
+        refresh_position_metrics(p)
+        unrealized_total += float(p.get("unrealized_pnl", 0.0) or 0.0)
+        allocated += float(p.get("allocated", 0.0) or 0.0)
+    realized_cap = start_cap + realized_total
+    live_net_pnl = realized_total + unrealized_total
+    live_equity = start_cap + live_net_pnl
+    live_roi_pct = (live_net_pnl / start_cap) * 100.0 if start_cap > 0 else 0.0
+    available = max(0.0, realized_cap - allocated)
+    total_comm = float(st.get("total_commissions", 0.0) or 0.0)
     return {
-        "current_capital": round(current_cap, 2),
+        "current_capital": round(live_equity, 2),
+        "realized_capital": round(realized_cap, 2),
+        "live_equity": round(live_equity, 2),
+        "total_realized_pnl": round(realized_total, 2),
+        "total_unrealized_pnl": round(unrealized_total, 2),
+        "live_net_pnl": round(live_net_pnl, 2),
+        "live_roi_pct": round(live_roi_pct, 2),
+        "total_commissions": round(total_comm, 2),
+        "net_after_commissions": round(live_net_pnl - total_comm, 2),
         "allocated_capital": round(allocated, 2),
         "available_capital": round(available, 2),
     }
@@ -260,7 +279,7 @@ def compute_execution_stats(st: dict) -> dict:
     peak = start_cap
     max_dd_pct = 0.0
     for v in reversed(verdicts):
-        pnl = _parse_money_str(v.get("pnlDollar", "0"))
+        pnl = float(v["chunkPnl"]) if v.get("chunkPnl") is not None else _parse_money_str(v.get("pnlDollar", "0"))
         if pnl > 0:
             wins += 1
             gross_profit += pnl
@@ -351,13 +370,27 @@ def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_sha
 
 
 def refresh_position_metrics(pos: dict) -> None:
-    entry = float(pos.get("entry", 0.0))
+    entry = float(pos.get("entry", 0.0) or 0.0)
     last_px = float(pos.get("last_price", entry) or entry)
-    rem = float(pos.get("remaining_shares", pos.get("shares", 0.0)))
-    realized = float(pos.get("realized_pnl", 0.0))
+    tot_sh = float(pos.get("total_shares", pos.get("shares", 0.0)) or 0.0)
+    sold_sh = float(pos.get("sold_shares", 0.0) or 0.0)
+    rem = max(0.0, float(pos.get("remaining_shares", pos.get("shares", 0.0)) or 0.0))
+    pos["total_shares"] = round(tot_sh, 4)
+    pos["sold_shares"] = round(sold_sh, 4)
+    pos["remaining_shares"] = round(rem, 4)
+    pos["shares"] = round(rem, 4)
+    realized = float(pos.get("realized_pnl", 0.0) or 0.0)
     unrealized = (last_px - entry) * rem if entry > 0 else 0.0
     total_pnl = realized + unrealized
-    orig_alloc = float(pos.get("initial_allocated", pos.get("allocated", 0.0)))
+    orig_alloc = float(pos.get("initial_allocated", pos.get("allocated", 0.0)) or (entry * tot_sh))
+    pos["initial_allocated"] = round(orig_alloc, 2)
+    buy_comm = float(pos.get("buy_commission", 0.0) or 0.0)
+    comms = float(pos.get("commissions", buy_comm) or 0.0)
+    pos["commissions"] = round(comms, 2)
+    pos["total_cost_with_comm"] = round(orig_alloc + comms, 2)
+    exit_sh = float(pos.get("exit_shares_sum", 0.0) or 0.0)
+    exit_val = float(pos.get("exit_value_sum", 0.0) or 0.0)
+    pos["avg_exit_px"] = round(exit_val / exit_sh, 4) if exit_sh > 0 else 0.0
     pct = (total_pnl / orig_alloc) * 100.0 if orig_alloc > 0 else (((last_px - entry) / entry) * 100.0 if entry > 0 else 0.0)
     is_win = total_pnl >= 0
     sign = "+" if total_pnl >= 0 else "-"
@@ -366,10 +399,16 @@ def refresh_position_metrics(pos: dict) -> None:
     pos["chng"] = round(chng_val, 4)
     pos["chngPct"] = round(chng_pct, 2)
     pos["unrealized_pnl"] = round(unrealized, 2)
+    pos["total_trade_pnl"] = round(total_pnl, 2)
+    pos["total_trade_pct"] = round(pct, 2)
     pos["openDollar"] = f"{sign}${fmt_money(abs(total_pnl))}"
-    pos["profitPct"] = f"{'+' if pct >= 0 else ''}{pct:.2f}%"
+    pos["profitPct"] = f"{sign}{abs(pct):.2f}%"
     pos["isWin"] = is_win
-    pos["color"] = "#00ff88" if is_win else "#ff3b5c" 
+    pos["color"] = "#00ff88" if is_win else "#ff3b5c"
+    if "initial_sl" not in pos and pos.get("sl"):
+        pos["initial_sl"] = float(pos.get("sl"))
+    if "trailing_stop" not in pos and pos.get("sl"):
+        pos["trailing_stop"] = float(pos.get("sl"))
 
 
 def record_tf_stat(tf_label: str, delta: float, is_win: bool) -> None:
@@ -686,8 +725,19 @@ def process_exit_event(
     pos["remaining_shares"] = new_rem
     pos["sold_shares"] = new_sold
     pos["shares"] = new_rem
+    pos["last_exit_qty"] = round(sell_shares, 4)
+    pos["last_exit_price"] = round(exit_price, 4)
+    if reason.upper() == "TRAILING_STOP":
+        pos["trailing_stop"] = round(exit_price, 4)
     pos["allocated"] = round(max(0.0, float(pos.get("allocated", 0.0)) - freed_principal), 2)
     pos["realized_pnl"] = round(float(pos.get("realized_pnl", 0.0)) + dollar_delta, 2)
+    orig_alloc = float(pos.get("initial_allocated", 0.0) or (entry * total_shares))
+    cum_realized = float(pos.get("realized_pnl", 0.0))
+    cum_unrealized = (exit_price - entry) * new_rem if entry > 0 else 0.0
+    cum_total_pnl = cum_realized + cum_unrealized
+    cum_total_pct = (cum_total_pnl / orig_alloc) * 100.0 if orig_alloc > 0 else pct_change
+    cum_realized_pct = (cum_realized / orig_alloc) * 100.0 if orig_alloc > 0 else pct_change
+    chng_val = (exit_price - entry) if entry > 0 else 0.0
 
     state["total_net_profit"] = round(float(state.get("total_net_profit", 0.0)) + dollar_delta, 2)
     state["total_commissions"] = round(float(state.get("total_commissions", 0.0) or 0.0) + est_comm, 2)
@@ -710,19 +760,34 @@ def process_exit_event(
             "type": "TP" if is_win else "SL",
             "reason": f"{reason}{qty_tag}",
             "shares": round(sell_shares, 2),
+            "total_shares": round(total_shares, 2),
             "sold_shares": round(new_sold, 2),
             "remaining_shares": round(new_rem, 2),
+            "last_qty": round(sell_shares, 2),
+            "sizeUsd": round(orig_alloc, 2),
+            "totalCostComm": round(orig_alloc + float(pos.get("commissions", 0.0) or 0.0), 2),
+            "chngDollar": round(chng_val, 4),
+            "chngPct": round(pct_change, 2),
             "targets_hit": targets_hit_cnt,
             "duration": dur_str,
             "entry": fmt_px(entry),
             "exit": fmt_px(exit_price),
             "avgExit": fmt_px(avg_exit_px),
-            "tradeTotalPnl": round(float(pos.get("realized_pnl", 0.0)), 2),
-            "commission": est_comm,
-            "pnlDollar": pnl_str,
-            "profitPct": pct_str,
-            "isWin": is_win,
-            "color": color,
+            "initialSl": fmt_px(float(pos.get("initial_sl", pos.get("sl", 0.0)) or 0.0)),
+            "trailSl": fmt_px(float(pos.get("trailing_stop", pos.get("sl", 0.0)) or 0.0)),
+            "tradeTotalPnl": round(cum_realized, 2),
+            "tradeTotalPct": round(cum_realized_pct, 2),
+            "tradeCombinedPnl": round(cum_total_pnl, 2),
+            "tradeCombinedPct": round(cum_total_pct, 2),
+            "commission": round(float(pos.get("commissions", 0.0) or 0.0), 2),
+            "chunkCommission": est_comm,
+            "chunkPnl": round(dollar_delta, 2),
+            "chunkPnlDollar": pnl_str,
+            "chunkPct": pct_str,
+            "pnlDollar": f"{'+' if cum_realized >= 0 else '-'}${fmt_money(abs(cum_realized))}",
+            "profitPct": f"{'+' if cum_realized_pct >= 0 else '-'}{abs(cum_realized_pct):.2f}%",
+            "isWin": cum_realized >= 0 if reason.upper() in ("SL", "TRAILING_STOP", "CLOSE", "MANUAL_CLOSE") else is_win,
+            "color": "#00ff88" if (cum_realized >= 0 if reason.upper() in ("SL", "TRAILING_STOP", "CLOSE", "MANUAL_CLOSE") else is_win) else "#ff3b5c",
         },
     )
     state["verdicts"] = state["verdicts"][:200]
@@ -883,11 +948,18 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
                 "tp2": tp2,
                 "tp3": tp3,
                 "sl": sl,
+                "initial_sl": sl,
+                "trailing_stop": payload.trailing_stop or sl,
                 "total_shares": shares,
                 "sold_shares": 0.0,
                 "remaining_shares": shares,
                 "shares": shares,
+                "last_exit_qty": 0.0,
+                "last_exit_price": 0.0,
                 "initial_allocated": round(allocated, 2),
+                "buy_commission": estimate_ibkr_commission(shares, payload.price),
+                "commissions": estimate_ibkr_commission(shares, payload.price),
+                "total_cost_with_comm": round(allocated + estimate_ibkr_commission(shares, payload.price), 2),
                 "allocated": round(allocated, 2),
                 "realized_pnl": 0.0,
                 "unrealized_pnl": 0.0,
@@ -1136,7 +1208,7 @@ def _live_quote_loop() -> None:
                             refresh_position_metrics(pos)
         except Exception:
             pass
-        time.sleep(6)
+        time.sleep(3)
 
 threading.Thread(target=_live_quote_loop, daemon=True).start()
 
