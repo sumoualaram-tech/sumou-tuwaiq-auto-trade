@@ -362,27 +362,36 @@
         <div class="px-2.5 py-1.5 flex-1 flex flex-col justify-between">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <div class="text-[8px] text-[#6c8294] tracking-widest uppercase">CUMULATIVE CAPITAL (EQUITY)</div>
-              <div id="metric-current-capital" class="text-2xl xl:text-[30px] leading-tight font-extrabold tracking-tight glow-green">$68,420.50</div>
+              <div class="text-[8.5px] font-bold text-[#8ba3a8] tracking-widest uppercase">LIVE EQUITY (REALIZED + UNREALIZED)</div>
+              <div id="metric-current-capital" class="text-2xl xl:text-[31px] leading-tight font-extrabold tracking-tight glow-green">$100,000.00</div>
             </div>
             <div class="text-right">
-              <div class="text-[8px] text-[#6c8294] tracking-widest uppercase">CUMULATIVE ROI %</div>
-              <div id="metric-cum-roi" class="text-[14px] xl:text-[16px] font-extrabold text-[#f5b041] glow-gold">+36.84%</div>
+              <div class="text-[8.5px] font-bold text-[#8ba3a8] tracking-widest uppercase">LIVE ROI %</div>
+              <div id="metric-cum-roi" class="text-[15px] xl:text-[18px] font-extrabold text-[#f5b041] glow-gold">+0.00%</div>
+              <div id="metric-live-pnl-sub" class="text-[10px] font-extrabold text-[#00ff88]">+$0.00</div>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-1.5 bg-[#080c11] border border-[#17222d] rounded-[2px] px-2 py-1 my-1">
+          <div class="grid grid-cols-5 gap-1 bg-[#080c11] border border-[#1d2b3a] rounded-[3px] px-1.5 py-1.5 my-1">
             <div>
-              <div class="text-[7.5px] text-[#6c8294] tracking-wider uppercase">STARTING CAPITAL</div>
-              <div id="metric-starting-capital" class="text-[10.5px] font-bold text-slate-200">$50,000.00</div>
+              <div class="text-[7.5px] font-bold text-[#7c93a6] tracking-wider uppercase">STARTING</div>
+              <div id="metric-starting-capital" class="text-[10px] font-extrabold text-slate-100">$100,000.00</div>
             </div>
-            <div class="border-x border-[#17222d] px-1.5">
-              <div class="text-[7.5px] text-[#6c8294] tracking-wider uppercase">TOTAL NET PROFIT</div>
-              <div id="metric-total-profit" class="text-[10.5px] font-bold text-[#00ff88]">+$18,420.50</div>
+            <div class="border-l border-[#17222d] pl-1.5">
+              <div class="text-[7.5px] font-bold text-[#7c93a6] tracking-wider uppercase">REALIZED</div>
+              <div id="metric-total-profit" class="text-[10px] font-extrabold text-[#00ff88]">+$0.00</div>
             </div>
-            <div class="text-right">
-              <div class="text-[7.5px] text-[#6c8294] tracking-wider uppercase">WIN / ORDERS</div>
-              <div id="metric-win-orders" class="text-[10.5px] font-bold text-[#00d8ff]">79.2% · 418</div>
+            <div class="border-l border-[#17222d] pl-1.5">
+              <div class="text-[7.5px] font-bold text-[#7c93a6] tracking-wider uppercase">UNREALIZED</div>
+              <div id="metric-unrealized-profit" class="text-[10px] font-extrabold text-[#f5b041]">+$0.00</div>
+            </div>
+            <div class="border-l border-[#17222d] pl-1.5">
+              <div class="text-[7.5px] font-bold text-[#7c93a6] tracking-wider uppercase">EST. COMM</div>
+              <div id="metric-total-comm" class="text-[10px] font-extrabold text-[#ff9f43]">-$0.00</div>
+            </div>
+            <div class="border-l border-[#17222d] pl-1.5 text-right">
+              <div class="text-[7.5px] font-bold text-[#7c93a6] tracking-wider uppercase">WIN / ORD</div>
+              <div id="metric-win-orders" class="text-[10px] font-extrabold text-[#00d8ff]">0.0% · 0</div>
             </div>
           </div>
 
@@ -507,16 +516,16 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-12 px-2 py-1 text-[8px] text-[#6c8294] border-b border-[#17222d] tracking-wider uppercase shrink-0">
-            <div class="col-span-3">COMPANY / SHARES</div>
-            <div class="col-span-2">TARGETS</div>
-            <div class="col-span-1">DUR</div>
-            <div class="col-span-3">ENTRY → EXIT</div>
-            <div class="col-span-2 text-right">NET P&amp;L</div>
-            <div class="col-span-1 text-right">%</div>
+          <div class="grid grid-cols-12 px-2 py-1.5 text-[8.5px] font-extrabold text-[#8ba3a8] border-b border-[#1d2b3a] bg-[#0a1017] tracking-wider uppercase shrink-0">
+            <div class="col-span-3">SYMBOL [TF] / QTY</div>
+            <div class="col-span-2 text-right pr-1">SIZE / COST+C</div>
+            <div class="col-span-2 pl-1">TARGETS / DUR</div>
+            <div class="col-span-2">ENTRY → EXIT / SL</div>
+            <div class="col-span-2 text-right">CUM P&amp;L / CHNK</div>
+            <div class="col-span-1 text-right">ROI %</div>
           </div>
 
-          <div id="verdicts-tbody" class="flex-1 overflow-y-auto divide-y divide-[#121a24] text-[9.5px]"></div>
+          <div id="verdicts-tbody" class="flex-1 overflow-y-auto divide-y divide-[#14202c] text-[10.5px] font-bold"></div>
         </div>
 
         <!-- Bottom Table: ACTIVE IBKR OPEN POSITIONS -->
@@ -529,16 +538,17 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-12 px-2 py-1 text-[8px] text-[#6c8294] border-b border-[#17222d] tracking-wider uppercase shrink-0">
-            <div class="col-span-3">COMPANY / SHARES</div>
-            <div class="col-span-1 text-right">LAST</div>
-            <div class="col-span-2 text-right">CHNG / %</div>
-            <div class="col-span-3 pl-1">TARGETS</div>
-            <div class="col-span-2 text-right">P&amp;L / %</div>
+          <div class="grid grid-cols-12 px-2 py-1.5 text-[8.5px] font-extrabold text-[#8ba3a8] border-b border-[#1d2b3a] bg-[#0a1017] tracking-wider uppercase shrink-0">
+            <div class="col-span-3">SYMBOL [TF] / QTY</div>
+            <div class="col-span-2 text-right pr-1">ENTRY / SIZE / COST</div>
+            <div class="col-span-1 text-right">LAST / SL</div>
+            <div class="col-span-2 text-right">CHNG $ / %</div>
+            <div class="col-span-2 pl-1">TARGETS</div>
+            <div class="col-span-1 text-right">P&amp;L / %</div>
             <div class="col-span-1 text-right">ACT</div>
           </div>
 
-          <div id="positions-tbody" class="flex-1 overflow-y-auto divide-y divide-[#121a24] text-[9.5px]"></div>
+          <div id="positions-tbody" class="flex-1 overflow-y-auto divide-y divide-[#14202c] text-[10.5px] font-bold"></div>
         </div>
       </div>
 
@@ -687,8 +697,16 @@
         isRunning: true,           // Master ON/OFF toggle
         marketTestOverride: false, // Optional weekend/break test bypass
         isMarketOpen: true,        // Computed from America/New_York 23H schedule
-        startingCapital: 50000.00,
+        startingCapital: 100000.00,
         totalNetProfit: 0.00,
+        totalUnrealizedPnl: 0.00,
+        liveNetPnl: 0.00,
+        liveEquity: 100000.00,
+        realizedCapital: 100000.00,
+        liveRoiPct: 0.00,
+        totalCommissions: 0.00,
+        netAfterCommissions: 0.00,
+        availableCapital: 100000.00,
         totalOrders: 0,
         winCount: 0,
         maxPositions: 10,
@@ -711,12 +729,22 @@
         return state.positions.reduce((sum, p) => sum + (Number(p.allocated) || 0), 0);
       }
 
-      function getCurrentCapital() {
+      function getRealizedCapital() {
         return state.startingCapital + state.totalNetProfit;
       }
 
+      function getCurrentCapital() {
+        if (typeof state.liveEquity === 'number' && !isNaN(state.liveEquity)) {
+          return state.liveEquity;
+        }
+        return state.startingCapital + state.totalNetProfit + (state.totalUnrealizedPnl || 0);
+      }
+
       function getAvailableCapital() {
-        return Math.max(0, getCurrentCapital() - getAllocatedCapital());
+        if (typeof state.availableCapital === 'number' && !isNaN(state.availableCapital)) {
+          return state.availableCapital;
+        }
+        return Math.max(0, getRealizedCapital() - getAllocatedCapital());
       }
 
       function getConfiguredTradeAmount() {
@@ -736,24 +764,69 @@
       }
 
       function syncAllFinancialMetrics() {
-        const currentCapital = getCurrentCapital();
+        const liveUnrealized = state.positions.reduce((s, p) => s + Number(p.unrealized_pnl || 0), 0);
+        const unrealizedVal = (state.positions.length > 0 && typeof state.totalUnrealizedPnl === 'number')
+          ? state.totalUnrealizedPnl
+          : liveUnrealized;
+        const realizedVal = Number(state.totalNetProfit || 0);
+        const liveNet = realizedVal + unrealizedVal;
+        const liveEquity = state.startingCapital + liveNet;
         const availableCapital = getAvailableCapital();
-        const cumRoiPct = state.startingCapital > 0 ? (state.totalNetProfit / state.startingCapital) * 100 : 0;
+        const cumRoiPct = state.startingCapital > 0 ? (liveNet / state.startingCapital) * 100 : 0;
         const winRate = state.totalOrders > 0 ? (state.winCount / state.totalOrders) * 100 : 0;
-        const sign = state.totalNetProfit >= 0 ? '+' : '-';
-        const absProfit = Math.abs(state.totalNetProfit);
+
+        const rSign = realizedVal >= 0 ? '+' : '-';
+        const uSign = unrealizedVal >= 0 ? '+' : '-';
+        const lSign = liveNet >= 0 ? '+' : '-';
+        const roiTxt = `${lSign}${Math.abs(cumRoiPct).toFixed(2)}%`;
+        const commVal = Math.abs(Number(state.totalCommissions || 0));
+
+        const eqEl = document.getElementById('metric-current-capital');
+        eqEl.textContent = `$${formatMoney(liveEquity)}`;
+        eqEl.className = liveNet >= 0
+          ? 'text-2xl xl:text-[31px] leading-tight font-extrabold tracking-tight glow-green text-[#00ff88]'
+          : 'text-2xl xl:text-[31px] leading-tight font-extrabold tracking-tight text-[#ff3b5c] drop-shadow-[0_0_10px_rgba(255,59,92,0.55)]';
+
+        const roiEl = document.getElementById('metric-cum-roi');
+        roiEl.textContent = roiTxt;
+        roiEl.className = liveNet >= 0
+          ? 'text-[15px] xl:text-[18px] font-extrabold text-[#00ff88] glow-green'
+          : 'text-[15px] xl:text-[18px] font-extrabold text-[#ff3b5c]';
+
+        const liveSubEl = document.getElementById('metric-live-pnl-sub');
+        if (liveSubEl) {
+          liveSubEl.textContent = `${lSign}$${formatMoney(Math.abs(liveNet))} LIVE`;
+          liveSubEl.className = liveNet >= 0 ? 'text-[10px] font-extrabold text-[#00ff88]' : 'text-[10px] font-extrabold text-[#ff3b5c]';
+        }
 
         document.getElementById('metric-starting-capital').textContent = `$${formatMoney(state.startingCapital)}`;
-        document.getElementById('metric-current-capital').textContent = `$${formatMoney(currentCapital)}`;
-        document.getElementById('metric-total-profit').textContent = `${sign}$${formatMoney(absProfit)}`;
-        document.getElementById('metric-cum-roi').textContent = `${sign}${cumRoiPct.toFixed(2)}%`;
-        document.getElementById('metric-win-orders').textContent = `${winRate.toFixed(1)}% · ${state.totalOrders}`;
-        document.getElementById('metric-available-capital').textContent = `$${formatMoney(availableCapital)}`;
 
-        document.getElementById('equity-badge').textContent = `${sign}$${formatMoney(absProfit)} (${sign}${cumRoiPct.toFixed(2)}%)`;
+        const realEl = document.getElementById('metric-total-profit');
+        realEl.textContent = `${rSign}$${formatMoney(Math.abs(realizedVal))}`;
+        realEl.className = realizedVal >= 0 ? 'text-[10px] font-extrabold text-[#00ff88]' : 'text-[10px] font-extrabold text-[#ff3b5c]';
+
+        const unrealEl = document.getElementById('metric-unrealized-profit');
+        if (unrealEl) {
+          unrealEl.textContent = `${uSign}$${formatMoney(Math.abs(unrealizedVal))}`;
+          unrealEl.className = unrealizedVal >= 0 ? 'text-[10px] font-extrabold text-[#00ff88]' : 'text-[10px] font-extrabold text-[#ff3b5c]';
+        }
+
+        const commEl = document.getElementById('metric-total-comm');
+        if (commEl) commEl.textContent = `-$${formatMoney(commVal)}`;
+
+        document.getElementById('metric-win-orders').textContent = `${winRate.toFixed(1)}% · ${state.totalOrders}`;
+        const availEl = document.getElementById('metric-available-capital');
+        if (availEl) availEl.textContent = `$${formatMoney(availableCapital)}`;
+
+        const eqBadge = document.getElementById('equity-badge');
+        eqBadge.textContent = `${lSign}$${formatMoney(Math.abs(liveNet))} (${roiTxt})`;
+        eqBadge.className = liveNet >= 0 ? 'text-[#00ff88] font-extrabold text-[9.5px]' : 'text-[#ff3b5c] font-extrabold text-[9.5px]';
+
         document.getElementById('eq-footer-start').textContent = `$${state.startingCapital.toLocaleString('en-US')}`;
-        document.getElementById('eq-footer-curr').textContent = `$${formatMoney(currentCapital)}`;
-        document.getElementById('eq-footer-roi').textContent = `${sign}${cumRoiPct.toFixed(2)}%`;
+        document.getElementById('eq-footer-curr').textContent = `$${formatMoney(liveEquity)}`;
+        const eqFooterRoi = document.getElementById('eq-footer-roi');
+        eqFooterRoi.textContent = roiTxt;
+        eqFooterRoi.className = liveNet >= 0 ? 'text-[#00ff88] font-extrabold' : 'text-[#ff3b5c] font-extrabold';
       }
 
       // =========================================================================
@@ -917,6 +990,12 @@
       // =========================================================================
       // 5. RENDER LEFT TABLES
       // =========================================================================
+      function fmtPxVal(val) {
+        const n = Number(val || 0);
+        if (!isFinite(n) || n <= 0) return '-';
+        return n < 5 ? n.toFixed(4) : n.toFixed(2);
+      }
+
       function renderVerdicts(flashTop = false) {
         const tbody = document.getElementById('verdicts-tbody');
         const list = state.filter === 'ALL'
@@ -926,26 +1005,51 @@
         tbody.innerHTML = list.slice(0, 60).map((v, idx) => {
           const isTraced = state.hoveredTrace && state.hoveredTrace.table === 'verdict' && state.hoveredTrace.idx === idx;
           const badge = v.isWin ? '🟩' : '🟥';
-          const soldTxt = v.sold_shares ?? v.shares ?? 0;
-          const remTxt = v.remaining_shares ?? 0;
+          const totTxt = Number(v.total_shares ?? ((Number(v.sold_shares ?? v.shares ?? 0)) + (Number(v.remaining_shares ?? 0)))).toFixed(0);
+          const soldTxt = Number(v.sold_shares ?? v.shares ?? 0).toFixed(0);
+          const remTxt = Number(v.remaining_shares ?? 0).toFixed(0);
+          const lastQtyTxt = Number(v.last_qty ?? v.shares ?? 0).toFixed(0);
+          const sizeUsdVal = Number(v.sizeUsd ?? 0);
+          const costCommVal = Number(v.totalCostComm ?? (sizeUsdVal + Number(v.commission ?? 0)));
+          const sizeStr = sizeUsdVal > 0 ? `$${formatMoney(sizeUsdVal)}` : '-';
+          const costStr = costCommVal > 0 ? `$${formatMoney(costCommVal)}` : '-';
           const tHit = Number(v.targets_hit ?? (v.isWin ? 1 : 0));
-          const tgtBadge = tHit > 0
-            ? `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/45">🟩T1..T${tHit} ✓${tHit}</span>`
-            : `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold bg-[#ff3b5c]/15 text-[#ff3b5c] border border-[#ff3b5c]/45">${v.reason || 'SL'}</span>`;
-          const durTxt = v.duration || '<1D';
+          const reasonUp = String(v.reason || '').toUpperCase();
+          const tgtBadge = tHit > 0 && !reasonUp.startsWith('SL') && !reasonUp.startsWith('TRAILING')
+            ? `<span class="px-1.5 py-0.5 rounded-[2px] text-[9px] font-extrabold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/50">T1..T${tHit} ✓${tHit}</span>`
+            : `<span class="px-1.5 py-0.5 rounded-[2px] text-[9px] font-extrabold bg-[#ff3b5c]/15 text-[#ff3b5c] border border-[#ff3b5c]/50">${v.reason || 'SL'}</span>`;
+          const durTxt = v.duration || '<1M';
+          const avgExitTxt = v.avgExit ? `$${v.avgExit}` : '-';
+          const initSlTxt = v.initialSl && Number(v.initialSl) > 0 ? `$${v.initialSl}` : '-';
+          const trailSlTxt = v.trailSl && Number(v.trailSl) > 0 ? `$${v.trailSl}` : '-';
+          const chunkDollar = v.chunkPnlDollar || '';
+          const chunkPct = v.chunkPct || '';
           return `
-            <div class="term-row verdict-item grid grid-cols-12 items-center px-2 py-1.5 cursor-pointer ${flashTop && idx === 0 ? 'flash-row' : ''} ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
-              <div class="col-span-3 truncate pr-1">
-                <div><span class="text-[8.5px] mr-0.5">${badge}</span><strong class="text-white">${v.ticker}</strong></div>
-                <div class="text-[7.5px] text-[#6c8294]">SOLD <span class="text-[#00ff88]">${soldTxt}</span> · REM <span class="text-[#00d8ff]">${remTxt}</span></div>
+            <div class="term-row verdict-item grid grid-cols-12 items-center px-2 py-2 cursor-pointer ${flashTop && idx === 0 ? 'flash-row' : ''} ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
+              <div class="col-span-3 truncate pr-1 leading-snug">
+                <div class="text-[11.5px] font-extrabold"><span class="text-[10px] mr-0.5">${badge}</span><strong class="text-white">${v.ticker}</strong></div>
+                <div class="text-[9px] font-bold text-[#9ab0c1]">T <span class="text-white">${totTxt}</span> · S <span class="text-[#00ff88]">${soldTxt}</span> · R <span class="text-[#00d8ff]">${remTxt}</span></div>
+                <div class="text-[9px] font-bold text-[#f5b041]">LAST QTY: ${lastQtyTxt}</div>
               </div>
-              <div class="col-span-2 truncate pr-1">${tgtBadge}</div>
-              <div class="col-span-1 text-[8px] text-slate-300 font-bold">${durTxt}</div>
-              <div class="col-span-3 text-[8px] truncate">
-                <span class="text-slate-300">$${v.entry}</span><span class="text-[#4a6268]">→</span><span class="text-[#00d8ff]">$${v.exit}</span>
+              <div class="col-span-2 text-right pr-1 leading-snug">
+                <div class="text-[10.5px] font-extrabold text-white">${sizeStr}</div>
+                <div class="text-[9px] font-bold text-[#f5b041]">+${costStr}</div>
+                <div class="text-[8.5px] font-bold text-[#8ba3a8]">COMM $${Number(v.commission ?? 0).toFixed(2)}</div>
               </div>
-              <div class="col-span-2 text-right font-bold text-[8.5px] ${v.isWin ? 'text-slate-200' : 'text-[#ff3b5c]'}">${v.pnlDollar}</div>
-              <div class="col-span-1 text-right font-extrabold text-[8.5px]" style="color:${v.color}">${v.profitPct}</div>
+              <div class="col-span-2 pl-1 leading-snug">
+                <div>${tgtBadge}</div>
+                <div class="text-[9px] font-extrabold text-slate-200 mt-0.5">DUR: <span class="text-[#00d8ff]">${durTxt}</span></div>
+              </div>
+              <div class="col-span-2 leading-snug truncate">
+                <div class="text-[10px] font-extrabold"><span class="text-slate-100">$${v.entry}</span><span class="text-[#6c8294]">→</span><span class="text-[#00d8ff]">$${v.exit}</span></div>
+                <div class="text-[8.5px] font-bold text-[#9ab0c1]">AVG: <span class="text-slate-200">${avgExitTxt}</span></div>
+                <div class="text-[8.5px] font-bold text-[#ff7b90]">SL ${initSlTxt} · TR ${trailSlTxt}</div>
+              </div>
+              <div class="col-span-2 text-right leading-snug">
+                <div class="font-extrabold text-[11.5px] ${v.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${v.pnlDollar}</div>
+                <div class="text-[8.5px] font-bold text-[#9ab0c1]">CHNK ${chunkDollar} ${chunkPct ? `(${chunkPct})` : ''}</div>
+              </div>
+              <div class="col-span-1 text-right font-extrabold text-[11px]" style="color:${v.color}">${v.profitPct}</div>
             </div>
           `;
         }).join('');
@@ -971,15 +1075,21 @@
           const tArr = Array.isArray(p.targets) ? p.targets : [false, false, false];
           const hits = tArr.filter(Boolean).length;
           const targetBoxes = tArr.map((hit, tIdx) =>
-            `<span class="px-1 py-0.2 rounded-[2px] text-[7.5px] font-bold ${hit ? 'bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/45' : 'bg-[#0d131b] text-[#4a6268] border border-[#17222d]'}">${hit ? '🟩' : '▫'}T${tIdx + 1}</span>`
+            `<span class="px-1 py-0.5 rounded-[2px] text-[8.5px] font-extrabold ${hit ? 'bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88]/55' : 'bg-[#0d131b] text-[#5e7488] border border-[#1d2b3a]'}">${hit ? '🟩' : '▫'}T${tIdx + 1}</span>`
           ).join(' ');
-          const hitBadge = hits > 0 ? `<span class="px-1 py-0.2 rounded-[2px] text-[7px] font-bold bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88]/50">✓${hits}</span>` : '';
+          const hitBadge = hits > 0 ? `<span class="px-1 py-0.5 rounded-[2px] text-[8.5px] font-extrabold bg-[#00ff88]/25 text-[#00ff88] border border-[#00ff88]/60">✓${hits}</span>` : '';
           const totSh = Number(p.total_shares ?? p.shares ?? 0).toFixed(0);
           const soldSh = Number(p.sold_shares ?? 0).toFixed(0);
           const remSh = Number(p.remaining_shares ?? p.shares ?? 0).toFixed(0);
+          const lastQtyVal = Number(p.last_exit_qty ?? 0).toFixed(0);
           const entryVal = Number(p.entry || 0);
+          const entryStr = fmtPxVal(entryVal);
           const lastVal = Number(p.last_price ?? entryVal);
-          const lastStr = lastVal < 5 ? lastVal.toFixed(4) : lastVal.toFixed(2);
+          const lastStr = fmtPxVal(lastVal);
+          const allocVal = Number(p.initial_allocated ?? p.allocated ?? (entryVal * Number(p.total_shares ?? p.shares ?? 0)));
+          const costCommVal = Number(p.total_cost_with_comm ?? (allocVal + Number(p.commissions ?? 0)));
+          const initSlStr = fmtPxVal(p.initial_sl ?? p.sl ?? 0);
+          const trailSlStr = fmtPxVal(p.trailing_stop ?? p.sl ?? 0);
           const chngVal = Number(p.chng ?? (lastVal - entryVal));
           const chngPctVal = Number(p.chngPct ?? (entryVal > 0 ? ((lastVal - entryVal) / entryVal) * 100 : 0));
           const chngClr = chngVal >= 0 ? 'text-[#00ff88]' : 'text-[#ff3b5c]';
@@ -987,23 +1097,33 @@
           const chngPctStr = `${chngPctVal >= 0 ? '+' : ''}${chngPctVal.toFixed(2)}%`;
 
           return `
-            <div class="term-row pos-item grid grid-cols-12 items-center px-2 py-1.5 cursor-pointer ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
-              <div class="col-span-3 truncate pr-1">
-                <div><strong class="text-white">${p.ticker}</strong></div>
-                <div class="text-[7px] text-[#6c8294]">T <span class="text-slate-300">${totSh}</span>·S <span class="text-[#00ff88]">${soldSh}</span>·R <span class="text-[#00d8ff]">${remSh}</span></div>
+            <div class="term-row pos-item grid grid-cols-12 items-center px-2 py-2 cursor-pointer ${isTraced ? 'active-trace' : ''}" data-idx="${idx}">
+              <div class="col-span-3 truncate pr-1 leading-snug">
+                <div class="text-[11.5px] font-extrabold"><strong class="text-white">${p.ticker}</strong></div>
+                <div class="text-[9px] font-bold text-[#9ab0c1]">T <span class="text-white">${totSh}</span> · S <span class="text-[#00ff88]">${soldSh}</span> · R <span class="text-[#00d8ff]">${remSh}</span></div>
+                <div class="text-[8.5px] font-bold text-[#f5b041]">LAST EXIT QTY: ${lastQtyVal}</div>
               </div>
-              <div class="col-span-1 text-right font-bold text-[8.5px] text-white">$${lastStr}</div>
-              <div class="col-span-2 text-right leading-tight">
-                <div class="text-[8px] font-bold ${chngClr}">${chngStr}</div>
-                <div class="text-[7.5px] font-bold ${chngClr}">${chngPctStr}</div>
+              <div class="col-span-2 text-right pr-1 leading-snug">
+                <div class="text-[10.5px] font-extrabold text-white">$${entryStr}</div>
+                <div class="text-[9px] font-bold text-slate-200">$${formatMoney(allocVal)}</div>
+                <div class="text-[8.5px] font-bold text-[#f5b041]">+$${formatMoney(costCommVal)}</div>
               </div>
-              <div class="col-span-3 pl-1 flex flex-wrap items-center gap-0.5">${targetBoxes} ${hitBadge}</div>
-              <div class="col-span-2 text-right leading-tight">
-                <div class="font-bold text-[8.5px] text-slate-200">${p.openDollar}</div>
-                <div class="font-extrabold text-[8.5px] ${p.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${p.profitPct}</div>
+              <div class="col-span-1 text-right leading-snug">
+                <div class="font-extrabold text-[10.5px] text-white">$${lastStr}</div>
+                <div class="text-[8px] font-bold text-[#ff7b90]">SL $${initSlStr}</div>
+                <div class="text-[8px] font-bold text-[#f5b041]">TR $${trailSlStr}</div>
+              </div>
+              <div class="col-span-2 text-right leading-snug">
+                <div class="text-[10.5px] font-extrabold ${chngClr}">${chngStr}</div>
+                <div class="text-[9.5px] font-extrabold ${chngClr}">${chngPctStr}</div>
+              </div>
+              <div class="col-span-2 pl-1 flex flex-wrap items-center gap-0.5">${targetBoxes} ${hitBadge}</div>
+              <div class="col-span-1 text-right leading-snug">
+                <div class="font-extrabold text-[10.5px] ${p.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${p.openDollar}</div>
+                <div class="font-extrabold text-[9.5px] ${p.isWin ? 'text-[#00ff88]' : 'text-[#ff3b5c]'}">${p.profitPct}</div>
               </div>
               <div class="col-span-1 text-right">
-                <button type="button" data-close-ticker="${p.ticker}" class="pos-close-btn px-1 py-0.2 rounded-[2px] bg-[#ff3b5c]/15 hover:bg-[#ff3b5c]/35 border border-[#ff3b5c]/50 text-[#ff3b5c] text-[7px] font-bold cursor-pointer">CLOSE</button>
+                <button type="button" data-close-ticker="${p.ticker}" class="pos-close-btn px-1.5 py-0.5 rounded-[2px] bg-[#ff3b5c]/20 hover:bg-[#ff3b5c]/40 border border-[#ff3b5c]/60 text-[#ff3b5c] text-[8.5px] font-extrabold cursor-pointer">CLOSE</button>
               </div>
             </div>
           `;
@@ -2041,7 +2161,15 @@
         state.isRunning = Boolean(data.is_running);
         state.marketTestOverride = Boolean(data.market_test_override);
         state.startingCapital = Number(data.starting_capital);
-        state.totalNetProfit = Number(data.total_net_profit);
+        state.totalNetProfit = Number(data.total_realized_pnl ?? data.total_net_profit ?? 0);
+        state.totalUnrealizedPnl = Number(data.total_unrealized_pnl ?? 0);
+        state.liveNetPnl = Number(data.live_net_pnl ?? (state.totalNetProfit + state.totalUnrealizedPnl));
+        state.liveEquity = Number(data.live_equity ?? data.current_capital ?? (state.startingCapital + state.liveNetPnl));
+        state.realizedCapital = Number(data.realized_capital ?? (state.startingCapital + state.totalNetProfit));
+        state.liveRoiPct = Number(data.live_roi_pct ?? 0);
+        state.totalCommissions = Number(data.total_commissions ?? 0);
+        state.netAfterCommissions = Number(data.net_after_commissions ?? state.liveNetPnl);
+        state.availableCapital = Number(data.available_capital ?? 0);
         if (data.execution_stats && Number(data.execution_stats.total_exits || 0) > 0) {
           const es = data.execution_stats;
           state.totalOrders = Number(es.total_exits);
@@ -2173,7 +2301,7 @@
           const liveData = await apiCall('/api/state');
           if (liveData) applyServerState(liveData);
           else triggerSignalCascade(false);
-        }, 2500);
+        }, 750);
 
         requestAnimationFrame(renderLoop);
       };
