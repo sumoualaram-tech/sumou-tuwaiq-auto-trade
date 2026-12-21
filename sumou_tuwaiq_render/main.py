@@ -40,9 +40,25 @@ def _today_ny() -> str:
     return datetime.now(NY_TZ).strftime("%Y-%m-%d")
 
 
+VALID_BUY_TIFS = ("30M", "1H", "DAY", "GTC", "GTD")
+
+
+def is_buy_tif_valid(st: dict) -> bool:
+    tif = str(st.get("buy_tif") or "").strip().upper()
+    if tif not in VALID_BUY_TIFS:
+        return False
+    if tif == "GTD":
+        gtd = str(st.get("buy_gtd_date") or "").strip()
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", gtd):
+            return False
+    return True
+
+
 def default_state() -> dict:
     return {
-        "is_running": True,
+        "is_running": False,
+        "buy_tif": None,
+        "buy_gtd_date": "",
         "market_test_override": False,
         "duplicate_guard": True,
         "daily_loss_limit": None,
@@ -65,6 +81,7 @@ def default_state() -> dict:
             "4h": {"orders": 0, "wins": 0, "pnl": 0.0},
         },
         "verdicts": [],
+        "cancelled_orders": [],
         "positions": [],
         "ibkr_queue": [],
         "ibkr_bridge": {"connected": False, "last_seen": None, "account": "", "mode": "PAPER"},
@@ -342,11 +359,12 @@ def compute_trade_allocation(st: dict, price: float) -> tuple[float, float]:
 
 
 def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_shares: float, qty_mode: Optional[str] = None) -> float:
+    """STRICT PASS-THROUGH: NEVER invent 100% or any default % when qty is missing or invalid."""
     if remaining_shares <= 0:
         return 0.0
     raw = (qty_str or "").strip()
     if not raw:
-        return remaining_shares
+        return 0.0
     if raw.endswith("%"):
         try:
             pct = float(raw[:-1].strip())
@@ -359,14 +377,14 @@ def parse_qty_to_sell(qty_str: Optional[str], remaining_shares: float, total_sha
             calc = round(base * (pct / 100.0), 4)
             return min(remaining_shares, max(0.0, calc))
         except ValueError:
-            return remaining_shares
+            return 0.0
     try:
         sh = float(raw)
         if sh <= 0:
             return 0.0
         return min(remaining_shares, round(sh, 4))
     except ValueError:
-        return remaining_shares
+        return 0.0
 
 
 def refresh_position_metrics(pos: dict) -> None:
@@ -440,6 +458,8 @@ class TogglePayload(BaseModel):
 
 class ConfigPayload(BaseModel):
     starting_capital: Optional[float] = None
+    buy_tif: Optional[str] = None
+    buy_gtd_date: Optional[str] = None
     max_positions: Optional[int] = None
     size_pct: Optional[float] = None
     fixed_amount: Optional[float] = None
@@ -461,6 +481,9 @@ class ClosePositionPayload(BaseModel):
 class WebhookPayload(BaseModel):
     action: str = "BUY"  # BUY, TP1..TPn, SL, TRAILING_STOP, CLOSE
     ticker: str
+    indicator: Optional[str] = None
+    strategy: Optional[str] = None
+    source: Optional[str] = None
     timeframe: Optional[str] = None
     company: Optional[str] = None
     price: float
@@ -491,8 +514,36 @@ def normalize_tf_label(raw_tf: Optional[str]) -> str:
     return tf
 
 
-def format_pos_key(symbol: str, tf_label: str) -> str:
-    return f"{symbol} [{tf_label}]" if tf_label else symbol
+def normalize_indicator_label(raw_ind: Optional[str]) -> str:
+    txt = (raw_ind or "").strip()
+    return txt.upper() if txt else "SMU|BOOM"
+
+
+def format_pos_key(symbol: str, tf_label: str, indicator_label: str = "SMU|BOOM") -> str:
+    ind = normalize_indicator_label(indicator_label)
+    if tf_label:
+        return f"{symbol} · {ind} [{tf_label}]"
+    return f"{symbol} · {ind}"
+
+
+def record_cancelled_order(ticker: str, symbol: str, indicator: str, tf_label: str, action: str, qty: str, reason: str, status_tag: str = "CANCELLED", filled_qty: float = 0.0, price: float = 0.0) -> None:
+    entry = {
+        "id": str(uuid.uuid4())[:10],
+        "ts": datetime.now(NY_TZ).strftime("%Y-%m-%d %H:%M:%S ET"),
+        "ticker": ticker,
+        "symbol": symbol,
+        "indicator": indicator,
+        "timeframe": tf_label,
+        "action": action,
+        "qty": qty or "—",
+        "filled_qty": round(float(filled_qty or 0.0), 4),
+        "price": round(float(price or 0.0), 4),
+        "status": status_tag,
+        "reason": reason,
+    }
+    arr = state.setdefault("cancelled_orders", [])
+    arr.insert(0, entry)
+    state["cancelled_orders"] = arr[:200]
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -559,6 +610,13 @@ def get_state(request: Request):
 def toggle_engine(payload: TogglePayload, request: Request):
     require_auth(request)
     if payload.is_running is not None:
+        if payload.is_running and not is_buy_tif_valid(state):
+            add_log("#ffe600", "[LOCKED] CANNOT ENABLE AUTO-TRADE — SELECT BUY TIF (30M / 1H / DAY / GTC / GTD) FIRST")
+            save_state(state)
+            raise HTTPException(
+                status_code=400,
+                detail="يجب اختيار صلاحية أمر الشراء (BUY TIF) قبل تفعيل الأوتوتريد",
+            )
         state["is_running"] = payload.is_running
         add_log(
             "#00ff88" if state["is_running"] else "#ff3b5c",
@@ -600,6 +658,16 @@ def update_config(payload: ConfigPayload, request: Request):
         state["daily_loss_limit"] = float(payload.daily_loss_limit) if (payload.daily_loss_limit and payload.daily_loss_limit > 0) else None
     if "duplicate_guard" in payload.model_fields_set and payload.duplicate_guard is not None:
         state["duplicate_guard"] = bool(payload.duplicate_guard)
+    if "buy_tif" in payload.model_fields_set:
+        raw_tif = str(payload.buy_tif or "").strip().upper()
+        state["buy_tif"] = raw_tif if raw_tif in VALID_BUY_TIFS else None
+        if state["buy_tif"] != "GTD":
+            state["buy_gtd_date"] = ""
+    if "buy_gtd_date" in payload.model_fields_set:
+        state["buy_gtd_date"] = str(payload.buy_gtd_date or "").strip()
+    if state.get("is_running") and not is_buy_tif_valid(state):
+        state["is_running"] = False
+        add_log("#ffe600", "[LOCKED] AUTO-TRADE PAUSED — BUY TIF CLEARED OR GTD DATE MISSING")
 
     caps = get_capital_summary(state)
     dll_txt = f" | DAILY LOSS LIMIT: ${fmt_money(state['daily_loss_limit'])}" if state.get("daily_loss_limit") else ""
@@ -625,6 +693,8 @@ def reset_stats(request: Request):
     keep_pct = state.get("size_pct", 10.0)
     keep_fixed = state.get("fixed_amount", None)
     keep_shares = state.get("shares_per_trade", None)
+    keep_tif = state.get("buy_tif", None)
+    keep_gtd = state.get("buy_gtd_date", "")
 
     fresh = default_state()
     fresh["is_running"] = keep_running
@@ -636,6 +706,8 @@ def reset_stats(request: Request):
     fresh["size_pct"] = keep_pct
     fresh["fixed_amount"] = keep_fixed
     fresh["shares_per_trade"] = keep_shares
+    fresh["buy_tif"] = keep_tif
+    fresh["buy_gtd_date"] = keep_gtd
     state.clear()
     state.update(fresh)
     add_log("#00d8ff", "[RESET] ALL PREVIOUS PROFITS & TRADES CLEARED — CLEAN SLATE READY")
@@ -667,11 +739,6 @@ def process_exit_event(
 ) -> dict:
     roll_daily_pnl_if_needed(state)
     idx = next((i for i, p in enumerate(state["positions"]) if p["ticker"].upper() == ticker.upper()), None)
-    if idx is None and symbol_fallback and ticker == symbol_fallback:
-        idx = next(
-            (i for i, p in enumerate(state["positions"]) if p.get("symbol", p["ticker"]).upper() == symbol_fallback.upper()),
-            None,
-        )
     if idx is None:
         return {"closed": False, "partial": False, "message": f"No open position for {ticker}"}
 
@@ -697,10 +764,13 @@ def process_exit_event(
             targets.append(False)
         targets[t_num - 1] = True
 
-    if is_full_exit:
+    if reason.upper() in ("MANUAL_CLOSE",):
         sell_shares = rem_shares
     else:
-        sell_shares = parse_qty_to_sell(qty_str, rem_shares, total_shares, qty_mode=qty_mode)
+        raw_q = (qty_str or "").strip()
+        if not raw_q:
+            return {"closed": False, "partial": False, "rejected": True, "message": f"Missing qty from indicator for {ticker} ({reason})"}
+        sell_shares = parse_qty_to_sell(raw_q, rem_shares, total_shares, qty_mode=qty_mode)
 
     if sell_shares <= 0:
         refresh_position_metrics(pos)
@@ -893,7 +963,8 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
     action = payload.action.upper().strip()
     symbol = payload.ticker.upper().strip()
     tf_label = normalize_tf_label(payload.timeframe)
-    pos_key = format_pos_key(symbol, tf_label)
+    ind_label = normalize_indicator_label(payload.indicator or payload.strategy or payload.source)
+    pos_key = format_pos_key(symbol, tf_label, ind_label)
     company = payload.company or symbol
 
     if action == "BUY":
@@ -927,10 +998,11 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
         if payload.price > 0 and allocated < desired:
             shares = round(allocated / payload.price, 4)
 
-        tp1 = payload.tp1 or round(payload.price * 1.025, 4)
-        tp2 = payload.tp2 or round(payload.price * 1.055, 4)
-        tp3 = payload.tp3 or round(payload.price * 1.085, 4)
-        sl = payload.sl or payload.trailing_stop or round(payload.price * 0.985, 4)
+        # STRICT RULE: NEVER invent TP/SL prices — use ONLY what the indicator sent.
+        tp1 = payload.tp1
+        tp2 = payload.tp2
+        tp3 = payload.tp3
+        sl = payload.sl if payload.sl is not None else payload.trailing_stop
 
         state["positions"].insert(
             0,
@@ -938,6 +1010,7 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
                 "company": company,
                 "ticker": pos_key,
                 "symbol": symbol,
+                "indicator": ind_label,
                 "timeframe": tf_label,
                 "opened_at": datetime.now(NY_TZ).isoformat(),
                 "entry": round(payload.price, 4),
@@ -974,12 +1047,21 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             "#00d8ff",
             f"[|SMU|BOOM| WEBHOOK] BUY {pos_key} ({company}) @ ${payload.price:.2f} | {shares} SH | SIZE ${fmt_money(allocated)}",
         )
+        buy_tif = str(state.get("buy_tif") or "").strip().upper()
+        buy_gtd = str(state.get("buy_gtd_date") or "").strip()
+        now_epoch = time.time()
+        ttl_sec = 1800 if buy_tif == "30M" else 3600 if buy_tif == "1H" else None
         cmd = {
             "id": str(uuid.uuid4())[:12],
             "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
+            "created_at": now_epoch,
+            "expires_at": (now_epoch + ttl_sec) if ttl_sec else None,
+            "buy_tif": buy_tif,
+            "buy_gtd_date": buy_gtd if buy_tif == "GTD" else "",
             "action": "BUY",
             "ticker": pos_key,
             "symbol": symbol,
+            "indicator": ind_label,
             "timeframe": tf_label,
             "shares": shares,
             "price": round(payload.price, 4),
@@ -1001,23 +1083,42 @@ async def receive_smuboom_webhook(payload: WebhookPayload):
             "allocated": allocated,
         }
 
+    raw_qty_in = (payload.qty or "").strip()
+    if not raw_qty_in:
+        msg = f"Ignored {action} {pos_key}: missing qty/% from indicator"
+        add_log("#ffe600", f"[IGNORED] {msg}")
+        record_cancelled_order(pos_key, symbol, ind_label, tf_label, action, "", "المؤشر لم يرسل الكمية أو النسبة", "IGNORED", 0.0, payload.price)
+        save_state(state)
+        return {"status": "ignored", "reason": "missing_qty_from_indicator", "ticker": pos_key}
+
+    pos_match = next((p for p in state["positions"] if p["ticker"].upper() == pos_key.upper()), None)
+    orig_total_shares = float(pos_match.get("total_shares", pos_match.get("shares", 0.0))) if pos_match else 0.0
+
     res = process_exit_event(
         pos_key,
         payload.price,
         action,
-        qty_str=payload.qty,
+        qty_str=raw_qty_in,
         target_num=payload.target_num,
-        symbol_fallback=symbol,
         qty_mode=payload.qty_mode,
     )
+    if res.get("rejected"):
+        add_log("#ffe600", f"[IGNORED] {res.get('message')}")
+        record_cancelled_order(pos_key, symbol, ind_label, tf_label, action, raw_qty_in, str(res.get("message") or ""), "IGNORED", 0.0, payload.price)
+        save_state(state)
+        return {"status": "ignored", "reason": "missing_qty_from_indicator", "ticker": pos_key}
+
     cmd = {
         "id": str(uuid.uuid4())[:12],
         "ts": datetime.now(NY_TZ).strftime("%H:%M:%S"),
         "action": action,
         "ticker": pos_key,
         "symbol": symbol,
+        "indicator": ind_label,
         "timeframe": tf_label,
-        "qty": payload.qty or "",
+        "qty": raw_qty_in,
+        "qty_mode": payload.qty_mode or "original",
+        "total_shares": orig_total_shares,
         "target_num": payload.target_num,
         "price": round(payload.price, 4),
         "outside_rth": True,
@@ -1145,7 +1246,29 @@ def get_ibkr_pending(request: Request, secret: Optional[str] = None, account: st
         bridge["account"] = account
     if mode:
         bridge["mode"] = mode
-    return {"commands": list(state.get("ibkr_queue", [])), "bridge": bridge}
+    now_ep = time.time()
+    fresh_q = []
+    expired_any = False
+    for c in state.get("ibkr_queue", []):
+        exp = c.get("expires_at")
+        if str(c.get("action") or "").upper() == "BUY" and exp and now_ep >= float(exp):
+            expired_any = True
+            tkr = c.get("ticker", "BUY")
+            sym_c = c.get("symbol", tkr)
+            ind_c = c.get("indicator", "SMU|BOOM")
+            tf_c = c.get("timeframe", "")
+            tif_c = c.get("buy_tif", "")
+            reason_txt = f"انتهت مهلة أمر الشراء ({tif_c}) قبل التنفيذ"
+            add_log("#ffe600", f"[EXPIRED {tif_c}] BUY {tkr} cancelled in queue before sending to TWS")
+            record_cancelled_order(tkr, sym_c, ind_c, tf_c, "BUY", str(c.get("shares") or ""), reason_txt, "EXPIRED", 0.0, float(c.get("price") or 0.0))
+            # Remove phantom un-filled position from dashboard if still untouched
+            state["positions"] = [p for p in state["positions"] if not (p.get("ticker", "").upper() == tkr.upper() and float(p.get("sold_shares", 0.0)) == 0.0)]
+        else:
+            fresh_q.append(c)
+    if expired_any:
+        state["ibkr_queue"] = fresh_q
+        save_state(state)
+    return {"commands": list(fresh_q), "bridge": bridge}
 
 
 @app.post("/api/ibkr/ack")
@@ -1161,8 +1284,42 @@ def ack_ibkr_command(payload: IbkrAckPayload, request: Request, secret: Optional
 
     sym = cmd.get("ticker", "ORDER") if cmd else payload.command_id
     act = cmd.get("action", "IBKR") if cmd else "IBKR"
-    if payload.status == "error":
-        add_log("#ff3b5c", f"[IBKR ERROR] {act} {sym}: {payload.message}")
+    st_low = (payload.status or "").strip().lower()
+    if st_low in ("error", "expired", "cancelled", "inactive", "rejected"):
+        tag = "EXPIRED" if st_low == "expired" else "REJECTED" if st_low in ("error", "rejected", "inactive") else "CANCELLED"
+        color = "#ffe600" if tag == "EXPIRED" else "#ff3b5c"
+        add_log(color, f"[IBKR {tag}] {act} {sym}: {payload.message or payload.status}")
+        if cmd:
+            record_cancelled_order(
+                sym,
+                cmd.get("symbol", sym),
+                cmd.get("indicator", "SMU|BOOM"),
+                cmd.get("timeframe", ""),
+                act,
+                str(cmd.get("shares") or cmd.get("qty") or ""),
+                payload.message or payload.status,
+                tag,
+                float(payload.filled_qty or 0.0),
+                float(payload.avg_price or cmd.get("price") or 0.0),
+            )
+            if act == "BUY":
+                filled_sh = float(payload.filled_qty or 0.0)
+                if filled_sh <= 0:
+                    # Revert phantom BUY that IBKR rejected or expired unfilled
+                    state["positions"] = [p for p in state["positions"] if p.get("ticker", "").upper() != sym.upper()]
+                else:
+                    # Partial fill before expiry — sync actual filled shares!
+                    for p in state["positions"]:
+                        if p.get("ticker", "").upper() == sym.upper():
+                            p["total_shares"] = round(filled_sh, 4)
+                            p["remaining_shares"] = round(filled_sh, 4)
+                            p["shares"] = round(filled_sh, 4)
+                            if payload.avg_price and payload.avg_price > 0:
+                                p["entry"] = round(float(payload.avg_price), 4)
+                            p["initial_allocated"] = round(filled_sh * float(p.get("entry", 0.0)), 2)
+                            p["allocated"] = p["initial_allocated"]
+                            refresh_position_metrics(p)
+                            break
     else:
         oid = f"#{payload.order_id}" if payload.order_id else ""
         qty_txt = f"{payload.filled_qty} SH" if payload.filled_qty else ""
