@@ -206,9 +206,52 @@
       width: 100%;
       height: 100%;
     }
+
+    @keyframes tifFlashNeon {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 230, 0, 0.0); border-color: #ffe600; background: rgba(255, 230, 0, 0.14); }
+      50% { box-shadow: 0 0 18px 4px rgba(255, 230, 0, 0.92); border-color: #fff566; background: rgba(255, 230, 0, 0.34); }
+    }
+    .tif-neon-select {
+      background: rgba(255, 230, 0, 0.10) !important;
+      border: 1.5px solid #ffe600 !important;
+      color: #ffe600 !important;
+      font-weight: 800 !important;
+      box-shadow: 0 0 8px rgba(255, 230, 0, 0.35);
+    }
+    .tif-neon-select option {
+      background: #0b1016;
+      color: #ffe600;
+    }
+    .tif-flash {
+      animation: tifFlashNeon 0.45s ease-in-out 6;
+    }
+    #cancel-toast-container {
+      position: fixed;
+      top: 56px;
+      right: 16px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .cancel-toast {
+      background: rgba(16, 20, 26, 0.97);
+      border: 1.5px solid #ffe600;
+      box-shadow: 0 0 18px rgba(255, 230, 0, 0.45);
+      color: #ffe600;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      max-width: 360px;
+      direction: rtl;
+      text-align: right;
+    }
   </style>
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#07090d] text-[#dce7ef] select-none">
+  <div id="cancel-toast-container"></div>
 
   <!-- ==================== 1. TOP HEADER BAR (44px) ==================== -->
   <header class="w-full min-h-[42px] border-b border-[#17222d] bg-[#090d13] px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5 z-30 shrink-0">
@@ -322,6 +365,19 @@
       </div>
 
       <button id="dup-guard-btn" type="button" class="px-1.5 py-0.5 rounded-[2px] bg-[#00ff88]/15 border border-[#00ff88]/50 text-[#00ff88] text-[8px] font-bold cursor-pointer">DUP GUARD: ON</button>
+
+      <div id="buy-tif-wrap" class="flex items-center gap-1">
+        <label for="input-buy-tif" class="text-[#ffe600] text-[8px] font-extrabold uppercase tracking-wider">BUY TIF:</label>
+        <select id="input-buy-tif" class="term-input tif-neon-select text-[8.5px] px-1.5 py-0.5 cursor-pointer">
+          <option value="">-- اختر صلاحية الشراء --</option>
+          <option value="30M">صالح لنصف ساعة (30M)</option>
+          <option value="1H">صالح لساعة (1H)</option>
+          <option value="DAY">صالح ليوم (DAY)</option>
+          <option value="GTC">صالح حتى الإلغاء (GTC)</option>
+          <option value="GTD">صالح حتى تاريخ (GTD)</option>
+        </select>
+        <input id="input-buy-gtd-date" type="date" class="term-input tif-neon-select text-[8.5px] px-1 py-0.5 hidden" />
+      </div>
 
       <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#07090d] border border-[#17222d]">
         <span class="text-[#6c8294] text-[7.5px] uppercase">AVAIL:</span>
@@ -513,6 +569,7 @@
               <button data-filter="ALL" class="filter-tab px-1.5 py-0.2 rounded bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/40 cursor-pointer">ALL</button>
               <button data-filter="TP" class="filter-tab px-1.5 py-0.2 rounded text-[#6c8294] hover:text-white cursor-pointer">PROFIT</button>
               <button data-filter="SL" class="filter-tab px-1.5 py-0.2 rounded text-[#6c8294] hover:text-white cursor-pointer">STOP</button>
+              <button data-filter="CANCELLED" class="filter-tab px-1.5 py-0.2 rounded text-[#ffe600] hover:text-white cursor-pointer">CANCELLED</button>
             </div>
           </div>
 
@@ -997,6 +1054,7 @@
       }
 
       function renderVerdicts(flashTop = false) {
+        if (typeof renderCancelledRowsIfActive === 'function' && renderCancelledRowsIfActive()) return;
         const tbody = document.getElementById('verdicts-tbody');
         const list = state.filter === 'ALL'
           ? state.verdicts
@@ -1857,9 +1915,91 @@
       // =========================================================================
       // 9. EVENT WIRING & INITIALIZATION
       // =========================================================================
+
+      // v4: Neon BUY TIF guard + audio alert + cancelled toast + CANCELLED tab state
+      window.__v4CancelledIds = new Set();
+      window.__v4CancelledOrders = [];
+      function playNeonAlertTone(freq = 880, dur = 0.22) {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          osc.frequency.setValueAtTime(freq * 1.25, ctx.currentTime + 0.09);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + dur);
+        } catch (e) {}
+      }
+      function showCancelToast(text) {
+        const box = document.getElementById('cancel-toast-container');
+        if (!box) return;
+        const el = document.createElement('div');
+        el.className = 'cancel-toast';
+        el.textContent = text;
+        box.prepend(el);
+        setTimeout(() => { el.remove(); }, 9000);
+      }
+      function isBuyTifReady() {
+        const sel = document.getElementById('input-buy-tif');
+        const gtd = document.getElementById('input-buy-gtd-date');
+        if (!sel || !sel.value) return false;
+        if (sel.value === 'GTD' && (!gtd || !gtd.value)) return false;
+        return true;
+      }
+      function flashBuyTifError(msg) {
+        const sel = document.getElementById('input-buy-tif');
+        const gtd = document.getElementById('input-buy-gtd-date');
+        if (sel) {
+          sel.classList.remove('tif-flash');
+          void sel.offsetWidth;
+          sel.classList.add('tif-flash');
+          sel.focus();
+        }
+        if (gtd && sel && sel.value === 'GTD' && !gtd.value) {
+          gtd.classList.remove('tif-flash');
+          void gtd.offsetWidth;
+          gtd.classList.add('tif-flash');
+          gtd.focus();
+        }
+        playNeonAlertTone(920, 0.35);
+        showCancelToast(msg || 'تنبيه: اختر صلاحية أمر الشراء (BUY TIF) أولاً قبل تفعيل الأوتوتريد!');
+      }
+      function renderCancelledRowsIfActive() {
+        if (state.filter !== 'CANCELLED') return false;
+        const tbody = document.getElementById('verdicts-tbody');
+        if (!tbody) return false;
+        const rows = window.__v4CancelledOrders || [];
+        if (!rows.length) {
+          tbody.innerHTML = '<div class="px-3 py-6 text-center text-[#ffe600]/70 text-[10px]">لا توجد أوامر ملغاة أو منتهية الصلاحية حالياً</div>';
+          return true;
+        }
+        tbody.innerHTML = rows.map(c => `
+          <div class="grid grid-cols-12 items-center px-2 py-1.5 border-b border-[#1d2b3a] text-[9px] hover:bg-[#ffe600]/5">
+            <div class="col-span-3 font-bold text-[#ffe600]">${c.ticker || c.symbol}<div class="text-[7.5px] text-[#6c8294]">${c.action || ''} · ${c.ts || ''}</div></div>
+            <div class="col-span-2 text-right pr-1 text-slate-300">${c.qty || '—'}${c.filled_qty > 0 ? `<div class="text-[7.5px] text-[#00ff88]">FILLED: ${c.filled_qty}</div>` : ''}</div>
+            <div class="col-span-2 text-center"><span class="px-1.5 py-0.5 rounded bg-[#ffe600]/15 border border-[#ffe600]/50 text-[#ffe600] text-[7.5px] font-bold">${c.status || 'CANCELLED'}</span></div>
+            <div class="col-span-5 text-right text-slate-200 text-[8.5px]" dir="rtl">${c.reason || ''}</div>
+          </div>
+        `).join('');
+        return true;
+      }
+
       function wireControls() {
         // ON/OFF Toggle
         document.getElementById('autotrade-toggle-btn').addEventListener('click', () => {
+          if (!state.isRunning && !isBuyTifReady()) {
+            const selVal = document.getElementById('input-buy-tif').value;
+            flashBuyTifError(selVal === 'GTD'
+              ? 'تنبيه: حدّد تاريخ الانتهاء لصلاحية GTD قبل تفعيل الأوتوتريد!'
+              : 'تنبيه: اختر صلاحية أمر الشراء (BUY TIF) باللون الأصفر قبل تفعيل الأوتوتريد!');
+            pushConsoleLine({ color: '#ffe600', text: '[LOCKED] SELECT BUY TIF (30M/1H/DAY/GTC/GTD) BEFORE ENABLING AUTO-TRADE' });
+            return;
+          }
           state.isRunning = !state.isRunning;
           syncExecutionBadge();
           apiCall('/api/toggle', 'POST', { is_running: state.isRunning });
@@ -1897,7 +2037,9 @@
             size_pct: (!isNaN(pctVal) && pctVal > 0) ? pctVal : null,
             fixed_amount: (!isNaN(fixedVal) && fixedVal > 0) ? fixedVal : null,
             shares_per_trade: (!isNaN(sharesVal) && sharesVal > 0) ? sharesVal : null,
-            daily_loss_limit: (!isNaN(dllVal) && dllVal > 0) ? dllVal : null
+            daily_loss_limit: (!isNaN(dllVal) && dllVal > 0) ? dllVal : null,
+            buy_tif: document.getElementById('input-buy-tif').value || null,
+            buy_gtd_date: document.getElementById('input-buy-gtd-date').value || ''
           };
           if (!isNaN(capVal) && capVal >= 100) {
             payload.starting_capital = capVal;
@@ -1909,8 +2051,15 @@
           syncAllFinancialMetrics();
         };
         document.getElementById('apply-capital-btn').addEventListener('click', applyConfig);
-        ['input-starting-capital', 'input-max-positions', 'input-size-pct', 'input-fixed-amount', 'input-shares-per-trade', 'input-daily-loss-limit'].forEach(id => {
+        ['input-starting-capital', 'input-max-positions', 'input-size-pct', 'input-fixed-amount', 'input-shares-per-trade', 'input-daily-loss-limit', 'input-buy-tif', 'input-buy-gtd-date'].forEach(id => {
           document.getElementById(id).addEventListener('change', applyConfig);
+        });
+
+        
+        document.getElementById('input-buy-tif').addEventListener('change', (e) => {
+          const gtdEl = document.getElementById('input-buy-gtd-date');
+          if (e.target.value === 'GTD') gtdEl.classList.remove('hidden');
+          else { gtdEl.classList.add('hidden'); gtdEl.value = ''; }
         });
 
         document.getElementById('dup-guard-btn').addEventListener('click', async () => {
@@ -2203,7 +2352,29 @@
         if (document.activeElement !== fixedInput) fixedInput.value = data.fixed_amount ?? '';
         const sharesInput = document.getElementById('input-shares-per-trade');
         if (document.activeElement !== sharesInput) sharesInput.value = data.shares_per_trade ?? '';
-        const dllInput = document.getElementById('input-daily-loss-limit');
+        const tifSel = document.getElementById('input-buy-tif');
+      const gtdEl = document.getElementById('input-buy-gtd-date');
+      if (tifSel && document.activeElement !== tifSel) {
+        tifSel.value = s.buy_tif || '';
+        if (s.buy_tif === 'GTD') gtdEl.classList.remove('hidden');
+        else gtdEl.classList.add('hidden');
+      }
+      if (gtdEl && document.activeElement !== gtdEl && s.buy_gtd_date) gtdEl.value = s.buy_gtd_date;
+      if (Array.isArray(s.cancelled_orders)) {
+        const prevCount = window.__v4CancelledIds.size;
+        s.cancelled_orders.forEach(c => {
+          if (c.id && !window.__v4CancelledIds.has(c.id)) {
+            window.__v4CancelledIds.add(c.id);
+            if (prevCount > 0) {
+              playNeonAlertTone(640, 0.28);
+              showCancelToast(`${c.status || 'CANCELLED'} | ${c.ticker}: ${c.reason}`);
+            }
+          }
+        });
+        window.__v4CancelledOrders = s.cancelled_orders;
+        if (state.filter === 'CANCELLED') renderCancelledRowsIfActive();
+      }
+      const dllInput = document.getElementById('input-daily-loss-limit');
         if (document.activeElement !== dllInput) dllInput.value = data.daily_loss_limit ?? '';
         const dupBtn = document.getElementById('dup-guard-btn');
         const dupOn = data.duplicate_guard !== false;
