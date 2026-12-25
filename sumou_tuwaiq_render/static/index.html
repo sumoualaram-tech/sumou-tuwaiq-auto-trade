@@ -708,11 +708,15 @@
             '100': 'repeat(100, minmax(0, 1fr))'
           },
           gridColumn: {
+            'span-20': 'span 20 / span 20',
             'span-28': 'span 28 / span 28',
             'span-30': 'span 30 / span 30',
+            'span-38': 'span 38 / span 38',
             'span-42': 'span 42 / span 42',
             'span-44': 'span 44 / span 44',
-            'span-56': 'span 56 / span 56'
+            'span-52': 'span 52 / span 52',
+            'span-56': 'span 56 / span 56',
+            'span-62': 'span 62 / span 62'
           }
         }
       }
@@ -1517,8 +1521,8 @@
 
         const cx = w * 0.52;
         const cy = h * 0.5;
-        const maxR = Math.min(w, h) * (0.455 + hbBoost * 0.028);
         const hbBoost = window._hbPulseBoost || 0.25;
+        const maxR = Math.min(w, h) * (0.455 + hbBoost * 0.028);
         const rot = state.time * (state.isRunning ? 0.00058 : 0.00022);
 
         const radGrad = ctx.createRadialGradient(cx, cy, 6, cx, cy, maxR);
@@ -2556,13 +2560,10 @@
       window.onload = async function () {
         [
           'canvas-top-spark',
-          'canvas-profit-dd',
           'canvas-scatter',
           'canvas-radar',
           'canvas-neural-burst',
-          'canvas-equity',
-          'canvas-bell',
-          'canvas-histogram'
+          'canvas-equity'
         ].forEach(registerCanvas);
 
         wireControls();
