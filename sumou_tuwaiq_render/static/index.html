@@ -534,8 +534,8 @@
       </div>
     </section>
 
-    <!-- ==================== 4. ROW 2 - LIVE COMPANY EXECUTIONS & RADIAL NETWORK (~45% height) ==================== -->
-    <section id="ops-hero" class="relative grid grid-cols-1 lg:grid-cols-100 gap-1.5 lg:h-[45%] min-h-[330px]">
+    <!-- ==================== 4. ROWS 2 & 3 — UNIFIED 2-COLUMN LAYOUT (50/50 EQUAL TRADE BOXES) ==================== -->
+    <section id="ops-hero" class="relative grid grid-cols-1 lg:grid-cols-100 gap-1.5 lg:h-[68%] min-h-[520px] items-stretch">
 
       <!-- SVG BEZIER CURVED CONNECTOR OVERLAY (Desktop) -->
       <svg id="bezier-svg" class="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-20" xmlns="http://www.w3.org/2000/svg">
@@ -551,11 +551,11 @@
         <g id="bezier-group"></g>
       </svg>
 
-      <!-- Left Column (52%): Dual Tables (Enlarged) -->
-      <div class="lg:col-span-52 flex flex-col gap-1.5 z-10 min-h-0">
+      <!-- Left Column (52% width, full height): Two Strictly Equal 50/50 Trade Panels -->
+      <div class="lg:col-span-52 grid grid-rows-2 gap-1.5 z-10 min-h-0 h-full">
 
-        <!-- Top Table: LIVE IBKR EXECUTED & CLOSED ORDERS -->
-        <div class="panel flex-1 flex flex-col min-h-0">
+        <!-- Top Table (50% height): LIVE IBKR EXECUTED & CLOSED ORDERS -->
+        <div class="panel flex flex-col min-h-0 h-full">
           <div class="panel-hdr">
             <span>SMU|BOOM EXECUTED ORDERS — UNLIMITED RECYCLE</span>
             <div class="flex items-center gap-1 text-[8px]">
@@ -578,8 +578,8 @@
           <div id="verdicts-tbody" class="flex-1 overflow-y-auto divide-y divide-[#14202c] text-[10.5px] font-bold"></div>
         </div>
 
-        <!-- Bottom Table: ACTIVE IBKR OPEN POSITIONS -->
-        <div class="panel flex-1 flex flex-col min-h-0">
+        <!-- Bottom Table (50% height): ACTIVE IBKR OPEN POSITIONS -->
+        <div class="panel flex flex-col min-h-0 h-full">
           <div class="panel-hdr">
             <span>ACTIVE SMU|BOOM POSITIONS — UNLIMITED TARGETS</span>
             <div class="flex items-center gap-2">
@@ -602,60 +602,68 @@
         </div>
       </div>
 
-      <!-- Center Column (28%): Single Lively SUMOU IBKR Radar (clean header, no fake stats) -->
-      <div id="neural-panel" class="panel lg:col-span-28 flex flex-col neural-bg z-10 min-h-[290px]">
-        <div class="panel-hdr">
-          <span class="truncate">SUMOU TUWAIQ — LIVE RADAR</span>
-          <span id="radar-live-state" class="text-[8px] text-[#00ff88] tracking-wider shrink-0">IBKR TWS</span>
-        </div>
+      <!-- Right Column (48% width, flush bottom with Left Column) -->
+      <div class="lg:col-span-48 flex flex-col gap-1.5 z-10 min-h-0 h-full">
 
-        <div class="flex-1 relative w-full h-full min-h-[250px]">
-          <canvas id="canvas-neural-burst"></canvas>
-        </div>
-      </div>
+        <!-- Right Top Row (~62% height): LIVE RADAR + DAILY P&L vs MARKET -->
+        <div class="grid grid-cols-1 lg:grid-cols-100 gap-1.5 lg:flex-[62] min-h-[290px]">
 
-      <!-- Right Column (20%): Daily P&L vs Market (Moved Box 5 into Box 6 slot) -->
-      <div id="daily-pnl-panel" class="panel lg:col-span-20 flex flex-col z-10 min-h-[290px]">
-        <div class="panel-hdr">
-          <span class="truncate">DAILY P&amp;L vs MARKET</span>
-          <span id="daily-mkt-badge" class="text-[7.5px] text-[#f5b041] shrink-0">IXIC / SPX</span>
-        </div>
-        <div id="daily-pnl-bars" class="flex-1 flex flex-col justify-between px-2 py-2 overflow-hidden bg-[#070a0f]/70">
-          <div id="daily-bars-chart" class="flex-1 flex items-end justify-around gap-1.5 pt-4 pb-1 min-h-[150px]"></div>
-          <div id="daily-bars-meta" class="border-t border-[#17222d] pt-1.5 text-[8px] text-[#8ba3a8] flex items-center justify-between gap-1">
-            <span>IXIC: <strong id="cmp-ixic" class="text-slate-300">--</strong></span>
-            <span>SPX: <strong id="cmp-spx" class="text-slate-300">--</strong></span>
+          <!-- Single Lively SUMOU IBKR Radar -->
+          <div id="neural-panel" class="panel lg:col-span-58 flex flex-col neural-bg min-h-0 h-full">
+            <div class="panel-hdr">
+              <span class="truncate">SUMOU TUWAIQ — LIVE RADAR</span>
+              <span id="radar-live-state" class="text-[8px] text-[#00ff88] tracking-wider shrink-0">IBKR TWS</span>
+            </div>
+
+            <div class="flex-1 relative w-full h-full min-h-[240px]">
+              <canvas id="canvas-neural-burst"></canvas>
+            </div>
+          </div>
+
+          <!-- Daily P&L vs Market -->
+          <div id="daily-pnl-panel" class="panel lg:col-span-42 flex flex-col min-h-0 h-full">
+            <div class="panel-hdr">
+              <span class="truncate">DAILY P&amp;L vs MARKET</span>
+              <span id="daily-mkt-badge" class="text-[7.5px] text-[#f5b041] shrink-0">IXIC / SPX</span>
+            </div>
+            <div id="daily-pnl-bars" class="flex-1 flex flex-col justify-between px-2 py-2 overflow-hidden bg-[#070a0f]/70">
+              <div id="daily-bars-chart" class="flex-1 flex items-end justify-around gap-1.5 pt-4 pb-1 min-h-[150px]"></div>
+              <div id="daily-bars-meta" class="border-t border-[#17222d] pt-1.5 text-[8px] text-[#8ba3a8] flex items-center justify-between gap-1">
+                <span>IXIC: <strong id="cmp-ixic" class="text-slate-300">--</strong></span>
+                <span>SPX: <strong id="cmp-spx" class="text-slate-300">--</strong></span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- ==================== 5. ROW 3 - BOTTOM EQUITY CURVE & LIVE EXECUTION CONSOLE (~23% height) ==================== -->
-    <section class="grid grid-cols-1 lg:grid-cols-100 gap-1.5 lg:h-[23%] min-h-[175px]">
+        <!-- Right Bottom Row (~38% height): LIVE EXECUTION ENGINE LOG (Left) + EQUITY CURVE (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-100 gap-1.5 lg:flex-[38] min-h-[175px]">
 
-      <!-- Left Card (38%): Box 2 — Real Equity Curve & Capital Growth -->
-      <div class="panel lg:col-span-38 flex flex-col">
-        <div class="panel-hdr">
-          <span>EQUITY CURVE &amp; CAPITAL GROWTH</span>
-          <span id="equity-badge" class="text-[#00ff88] font-bold text-[8.5px]">+$0.00 (+0.00%)</span>
-        </div>
-        <div class="flex-1 relative min-h-[105px]">
-          <canvas id="canvas-equity"></canvas>
-        </div>
-        <div class="px-2.5 py-1 border-t border-[#17222d] bg-[#090d13] flex items-center justify-between text-[8.5px]">
-          <span class="text-[#6c8294]">START: <strong id="eq-footer-start" class="text-slate-200">$50,000</strong></span>
-          <span class="text-[#00d8ff]">CAPITAL: <strong id="eq-footer-curr" class="text-white">$50,000.00</strong></span>
-          <span id="eq-footer-roi" class="text-[#00ff88] font-bold">+0.00%</span>
-        </div>
-      </div>
+          <!-- Live Execution Engine Log (Box 5) -->
+          <div class="panel lg:col-span-56 flex flex-col min-h-0 h-full">
+            <div class="panel-hdr">
+              <span class="truncate">LIVE EXECUTION ENGINE LOG (SMU|BOOM → IBKR)</span>
+              <span id="console-mode-badge" class="text-[7.5px] text-[#00ff88] shrink-0">STREAMING</span>
+            </div>
+            <div id="exec-console" class="flex-1 overflow-y-auto px-2 py-1.5 space-y-1 text-[9px] leading-tight bg-[#070a0f] font-mono"></div>
+          </div>
 
-      <!-- Right Card (62%): Box 4 — Live Execution Engine Log (Moved Right) -->
-      <div class="panel lg:col-span-62 flex flex-col min-h-[150px]">
-        <div class="panel-hdr">
-          <span>LIVE EXECUTION ENGINE LOG (SMU|BOOM → IBKR)</span>
-          <span id="console-mode-badge" class="text-[8px] text-[#00ff88]">STREAMING · US 23H AUTO-TRADE</span>
+          <!-- Equity Curve & Capital Growth (Box 3 moved to slot 4) -->
+          <div class="panel lg:col-span-44 flex flex-col min-h-0 h-full">
+            <div class="panel-hdr">
+              <span class="truncate">EQUITY CURVE &amp; CAPITAL GROWTH</span>
+              <span id="equity-badge" class="text-[#00ff88] font-bold text-[8px] shrink-0">+$0.00 (+0.00%)</span>
+            </div>
+            <div class="flex-1 relative min-h-[95px]">
+              <canvas id="canvas-equity"></canvas>
+            </div>
+            <div class="px-2 py-1 border-t border-[#17222d] bg-[#090d13] flex items-center justify-between text-[8px] gap-1">
+              <span class="text-[#6c8294] shrink-0">START: <strong id="eq-footer-start" class="text-slate-200">$50,000</strong></span>
+              <span class="text-[#00d8ff] truncate">CAP: <strong id="eq-footer-curr" class="text-white">$50,000.00</strong></span>
+              <span id="eq-footer-roi" class="text-[#00ff88] font-bold shrink-0">+0.00%</span>
+            </div>
+          </div>
         </div>
-        <div id="exec-console" class="flex-1 overflow-y-auto px-2 py-1.5 space-y-1 text-[9px] leading-tight bg-[#070a0f] font-mono"></div>
       </div>
     </section>
   </main>
@@ -714,8 +722,10 @@
             'span-38': 'span 38 / span 38',
             'span-42': 'span 42 / span 42',
             'span-44': 'span 44 / span 44',
+            'span-48': 'span 48 / span 48',
             'span-52': 'span 52 / span 52',
             'span-56': 'span 56 / span 56',
+            'span-58': 'span 58 / span 58',
             'span-62': 'span 62 / span 62'
           }
         }
@@ -2553,7 +2563,7 @@
           box.innerHTML = data.logs.map(l => `
             <div class="flex items-start gap-1.5 border-b border-[#111a23] pb-0.5">
               <span class="text-[#4a6268] shrink-0">[${l.ts}]</span>
-              <span class="break-words" style="color:${l.color}">${l.text}</span>
+              <span class="break-words" style="color:${l.color}">${String(l.text || '').replace(/\+\+\$/g, '+$').replace(/\+-\$/g, '-$')}</span>
             </div>
           `).join('');
           box.scrollTop = box.scrollHeight;
