@@ -249,7 +249,7 @@ def get_capital_summary(st: dict) -> dict:
     realized_cap = start_cap + realized_total
     live_net_pnl = realized_total + unrealized_total
     live_equity = start_cap + live_net_pnl
-    live_roi_pct = (live_net_pnl / start_cap) * 100.0 if start_cap > 0 else 0.0
+    live_roi_pct = (unrealized_total / allocated) * 100.0 if allocated > 0 else 0.0
     available = max(0.0, realized_cap - allocated)
     total_comm = float(st.get("total_commissions", 0.0) or 0.0)
     return {
@@ -276,11 +276,11 @@ def _parse_money_str(val: str) -> float:
 
 
 def estimate_ibkr_commission(shares: float, price: float) -> float:
-    """Standard IBKR Pro fixed US stock estimate: $0.005/sh, min $1.00, max 1% of trade value."""
+    """IBKR Tiered US stock estimate: $0.0035/sh, min $0.35, max 0.5% of trade value."""
     if shares <= 0 or price <= 0:
         return 0.0
     trade_val = shares * price
-    return round(min(trade_val * 0.01, max(1.0, shares * 0.005)), 2)
+    return round(min(trade_val * 0.005, max(0.35, shares * 0.0035)), 2)
 
 
 def compute_execution_stats(st: dict) -> dict:
@@ -764,7 +764,7 @@ def process_exit_event(
             targets.append(False)
         targets[t_num - 1] = True
 
-    if reason.upper() in ("MANUAL_CLOSE",):
+    if reason.upper() in ("MANUAL_CLOSE", "SL", "TRAILING_STOP", "CLOSE"):
         sell_shares = rem_shares
     else:
         raw_q = (qty_str or "").strip()
@@ -1368,6 +1368,91 @@ def _live_quote_loop() -> None:
         time.sleep(3)
 
 threading.Thread(target=_live_quote_loop, daemon=True).start()
+
+
+import urllib.parse
+
+_MARKET_INDICES_DEFS = [
+    ("vix", "VIX", "^VIX"),
+    ("nasdaq", "NASDAQ", "^IXIC"),
+    ("sp500", "S&P 500", "^GSPC"),
+    ("dow", "DOW", "^DJI"),
+    ("gold", "GOLD", "GC=F"),
+    ("oil", "OIL", "CL=F"),
+    ("tasi", "TASI", "^TASI.SR"),
+]
+_market_indices_lock = threading.Lock()
+_market_indices_cache = {
+    "ts": 0.0,
+    "updated_at": "",
+    "items": [],
+}
+
+
+def _fetch_yahoo_index_quote(symbol: str) -> Optional[dict]:
+    try:
+        encoded = urllib.parse.quote(symbol, safe="")
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=5m&range=1d&includePrePost=false"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        meta = data.get("chart", {}).get("result", [{}])[0].get("meta", {})
+        px = meta.get("regularMarketPrice")
+        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+        if px is None or float(px) <= 0:
+            return None
+        px_f = float(px)
+        prev_f = float(prev) if prev and float(prev) > 0 else px_f
+        chg_pct = ((px_f - prev_f) / prev_f) * 100.0 if prev_f > 0 else 0.0
+        return {
+            "price": round(px_f, 2),
+            "prev_close": round(prev_f, 2),
+            "change_pct": round(chg_pct, 2),
+        }
+    except Exception:
+        return None
+
+
+def _refresh_market_indices(force: bool = False) -> dict:
+    now = time.time()
+    with _market_indices_lock:
+        if not force and _market_indices_cache["items"] and (now - _market_indices_cache["ts"]) < 45.0:
+            return {
+                "ok": True,
+                "cached": True,
+                "delayed_note": "DELAYED ~15M",
+                "updated_at": _market_indices_cache["updated_at"],
+                "items": list(_market_indices_cache["items"]),
+            }
+    fresh = []
+    for key, label, sym in _MARKET_INDICES_DEFS:
+        q = _fetch_yahoo_index_quote(sym)
+        if q is not None:
+            fresh.append({
+                "key": key,
+                "label": label,
+                "symbol": sym,
+                "price": q["price"],
+                "change_pct": q["change_pct"],
+            })
+    with _market_indices_lock:
+        if fresh:
+            _market_indices_cache["ts"] = now
+            _market_indices_cache["updated_at"] = datetime.now(NY_TZ).strftime("%H:%M:%S ET")
+            _market_indices_cache["items"] = fresh
+        return {
+            "ok": bool(_market_indices_cache["items"]),
+            "cached": not bool(fresh),
+            "delayed_note": "DELAYED ~15M",
+            "updated_at": _market_indices_cache["updated_at"],
+            "items": list(_market_indices_cache["items"]),
+        }
+
+
+@app.get("/api/market_indices")
+def get_market_indices():
+    return _refresh_market_indices(force=False)
+
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
