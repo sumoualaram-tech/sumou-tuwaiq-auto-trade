@@ -931,12 +931,12 @@
           btn.className = 'px-2.5 py-0.5 rounded-[3px] text-[9px] font-extrabold tracking-wider uppercase flex items-center gap-1.5 cursor-pointer border transition bg-[#00ff88]/15 border-[#00ff88]/70 text-[#00ff88]';
           dot.className = 'live-dot';
           label.textContent = 'AUTO TRADE: ON';
-          if (typeof syncHeartbeatWithAutoTrade === 'function') syncHeartbeatWithAutoTrade(true);
+          if (typeof window.syncHeartbeatWithAutoTrade === 'function') window.syncHeartbeatWithAutoTrade(true);
         } else {
           btn.className = 'px-2.5 py-0.5 rounded-[3px] text-[9px] font-extrabold tracking-wider uppercase flex items-center gap-1.5 cursor-pointer border transition bg-[#ff3b5c]/15 border-[#ff3b5c]/70 text-[#ff3b5c]';
           dot.className = 'live-dot paused';
           label.textContent = 'AUTO TRADE: OFF';
-          if (typeof syncHeartbeatWithAutoTrade === 'function') syncHeartbeatWithAutoTrade(false, true);
+          if (typeof window.syncHeartbeatWithAutoTrade === 'function') window.syncHeartbeatWithAutoTrade(false, true);
         }
 
         if (canTrade) {
@@ -2284,9 +2284,12 @@
         let basmalaPlaying = false;
 
         function startHeartbeatAfterBasmala() {
+          if (hbRunning) return;
           basmalaPlaying = false;
           if (autoAudioActive) {
             hbRunning = true;
+            ensureSharedAudioCtx();
+            pushConsoleLine({ color: '#00ff88', text: '[AUDIO] HEARTBEAT PULSE ACTIVE' });
           }
         }
         basmalaAudio.addEventListener('ended', startHeartbeatAfterBasmala);
@@ -2304,9 +2307,13 @@
               basmalaAudio.currentTime = 0;
               basmalaAudio.volume = 0.45;
               basmalaPlaying = true;
+              pushConsoleLine({ color: '#00ff88', text: '[AUDIO] PLAYING BASMALA (NASSER AL-QATAMI · 45%) → HEARTBEAT NEXT' });
               const p = basmalaAudio.play();
               if (p && typeof p.catch === 'function') {
-                p.catch(() => { startHeartbeatAfterBasmala(); });
+                p.catch((err) => {
+                  pushConsoleLine({ color: '#f5b041', text: `[AUDIO] BASMALA BLOCKED/UNAVAILABLE (${err && err.message ? err.message : 'fallback'}) — STARTING HEARTBEAT` });
+                  startHeartbeatAfterBasmala();
+                });
               }
             } catch (e) {
               startHeartbeatAfterBasmala();
@@ -2322,6 +2329,7 @@
           }
         }
 
+        window.syncHeartbeatWithAutoTrade = syncHeartbeatWithAutoTrade;
         function triggerVisualBeat() {
           window._hbPulseBoost = hbRunning ? 1.0 : 0.35;
           setTimeout(() => { window._hbPulseBoost = hbRunning ? 0.72 : 0.2; }, 165);
@@ -2570,6 +2578,7 @@
         checkUSMarket23H();
         syncAllFinancialMetrics();
         initMarquees();
+        if (state.isRunning && typeof window.syncHeartbeatWithAutoTrade === 'function') { window.syncHeartbeatWithAutoTrade(true); }
         renderVerdicts();
         renderPositions();
         updateClockAndUptime();
